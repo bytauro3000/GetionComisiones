@@ -27,6 +27,6 @@ public class DetalleProformaDTO {
     private BigDecimal inicial;
 
     @Min(value = 0, message = "El número de cuotas no puede ser negativo")
-    @Max(value = 160, message = "El número de cuotas no puede superar 160")
+    @Max(value = 170, message = "El número de cuotas no puede superar 170")
     private Integer numCuotas;
 }

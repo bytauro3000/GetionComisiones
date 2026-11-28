@@ -38,7 +38,9 @@ import com.vendelote.enums.ModalidadVenta;
 import com.vendelote.enums.TipoPago;
 import com.vendelote.exception.NegocioException;
 import com.vendelote.repository.ClienteRepository;
+import com.vendelote.repository.ComisionRepartoRepository;
 import com.vendelote.repository.ComisionRepository;
+import com.vendelote.repository.ComprobantePagoRepository;
 import com.vendelote.repository.EmpresaRepository;
 import com.vendelote.repository.LoteRepository;
 import com.vendelote.repository.PagoComisionRepository;
@@ -75,6 +77,8 @@ public class VentaService {
     private final VentaClienteRepository ventaClienteRepository;
     private final ComisionRepository comisionRepository;
     private final PagoComisionRepository pagoRepository;
+    private final ComisionRepartoRepository comisionRepartoRepository;
+    private final ComprobantePagoRepository comprobantePagoRepository;
     private final LoteRepository loteRepository;
     private final ClienteRepository clienteRepository;
     private final EmpresaRepository empresaRepository;
@@ -127,7 +131,7 @@ public class VentaService {
                     v.getId(), v.getFechaVenta(), v.getModalidad().name(), v.getEstado().name(),
                     v.getPrecioVenta(), v.getMontoInicial(),
                     etiquetaLotes(lotesVenta), nombresClientes(clientesVenta),
-                    v.getIdEmpresa(), empresa != null ? empresa.getRazonSocial() : "-",
+                    v.getIdEmpresa(), empresa != null ? empresa.getRazonSocial() : "",
                     v.getIdVendedorAsociado(), nombresAsociados.get(v.getIdVendedorAsociado()),
                     comision != null ? comision.getMontoTotal() : null,
                     comision != null ? comision.getMontoPagado() : null,
@@ -282,6 +286,55 @@ public class VentaService {
         venta.setEstado(EstadoVenta.RECHAZADA);
         ventaRepository.save(venta);
         return detalle(venta.getId());
+    }
+
+    /**
+     * Elimina una venta de forma definitiva (útil para datos de prueba).
+     * Bloquea si ya hay pagos cobrados o comprobantes emitidos: en ese caso
+     * corresponde anular, no eliminar.
+     */
+    @Transactional
+    public void eliminar(Integer id) {
+        if (!TenantContext.esVendedorJefe()) {
+            throw new NegocioException("Solo el vendedor jefe puede eliminar ventas");
+        }
+        Venta venta = buscar(id);
+        Integer idV = venta.getIdVendedor();
+
+        Comision comision = comisionRepository
+                .findByIdVentaAndIdVendedor(venta.getId(), idV).orElse(null);
+        if (comision != null) {
+            if (comision.getMontoPagado() != null && comision.getMontoPagado().signum() > 0) {
+                throw new NegocioException(
+                        "No se puede eliminar: la venta tiene pagos registrados. Anúlala en lugar de eliminarla.");
+            }
+
+            List<PagoComision> pagos = pagoRepository
+                    .findByIdComisionAndIdVendedorOrderByFechaProgramadaAscNumeroCuotaAsc(
+                            comision.getId(), idV);
+            for (PagoComision pago : pagos) {
+                if (comprobantePagoRepository.existsByIdPagoAndIdVendedor(pago.getId(), idV)) {
+                    throw new NegocioException(
+                            "No se puede eliminar: hay comprobantes emitidos. Anúlala en lugar de eliminarla.");
+                }
+            }
+
+            comisionRepartoRepository.deleteByIdComisionAndIdVendedor(comision.getId(), idV);
+            pagoRepository.deleteAll(pagos);
+            comisionRepository.delete(comision);
+        }
+
+        // Liberar los lotes que esta venta había marcado como vendidos.
+        for (VentaLote ventaLote : venta.getLotes()) {
+            Lote lote = loteRepository
+                    .findByIdAndIdVendedor(ventaLote.getIdLote(), idV).orElse(null);
+            if (lote != null && lote.getEstado() == EstadoLote.VENDIDO) {
+                lote.setEstado(EstadoLote.DISPONIBLE);
+                loteRepository.save(lote);
+            }
+        }
+
+        ventaRepository.delete(venta);
     }
 
     /** Valida que los lotes estén disponibles (ni vendidos ni con venta activa). */
@@ -540,7 +593,7 @@ public class VentaService {
                 venta.getEstado().name(), venta.getPrecioVenta(), venta.getMontoInicial(),
                 venta.getFechaInicioCuotas(), venta.getNotas(),
                 etiquetaLotes(lotesVenta),
-                venta.getIdEmpresa(), empresa != null ? empresa.getRazonSocial() : "-",
+                venta.getIdEmpresa(), empresa != null ? empresa.getRazonSocial() : "",
                 nombresClientes(clientesVenta), documentosClientes(clientesVenta),
                 comisionDTO, pagos,
                 venta.getFechaRegistro());
@@ -575,7 +628,7 @@ public class VentaService {
 
     private String etiquetaLote(Lote lote) {
         if (lote == null) {
-            return "-";
+            return "";
         }
         return lote.getProyecto() + " Mz." + lote.getManzana() + " Lt." + lote.getNumero();
     }
@@ -583,7 +636,7 @@ public class VentaService {
     /** Etiqueta de los lotes de la venta: 1 lote → completa; varios → "Mz.A Lt.1, Mz.B Lt.2 (N lotes)". */
     private String etiquetaLotes(List<Lote> lotes) {
         if (lotes.isEmpty()) {
-            return "-";
+            return "";
         }
         if (lotes.size() == 1) {
             return etiquetaLote(lotes.get(0));
@@ -596,7 +649,7 @@ public class VentaService {
 
     private String nombresClientes(List<Cliente> clientes) {
         if (clientes.isEmpty()) {
-            return "-";
+            return "";
         }
         return clientes.stream().map(this::nombreCliente).collect(Collectors.joining(", "));
     }
@@ -612,7 +665,7 @@ public class VentaService {
 
     private String nombreCliente(Cliente c) {
         if (c == null) {
-            return "-";
+            return "";
         }
         String apellidos = c.getApellidos() == null ? "" : " " + c.getApellidos();
         return (c.getNombres() + apellidos).trim();

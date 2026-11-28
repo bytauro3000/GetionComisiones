@@ -117,9 +117,9 @@ public class ComprobanteService {
                     p.getFormaPago() != null ? p.getFormaPago().name() : null,
                     p.getReferencia(),
                     comision.getIdLote(),
-                    lote != null ? lote.getProyecto() + " Mz." + lote.getManzana() + " Lt." + lote.getNumero() : "-",
+                    lote != null ? lote.getProyecto() + " Mz." + lote.getManzana() + " Lt." + lote.getNumero() : "",
                     comision.getIdEmpresa(),
-                    empresa != null ? empresa.getRazonSocial() : "-");
+                    empresa != null ? empresa.getRazonSocial() : "");
         }).filter(d -> d != null).toList();
     }
 
@@ -393,8 +393,8 @@ public class ComprobanteService {
         return new ComprobanteListadoDTO(
                 c.getId(), c.getTipo().name(), c.getSerie(), c.getCorrelativo(), c.getIdApiSunat(),
                 c.getFechaEmision(), c.getIdEmpresa(),
-                empresa != null ? empresa.getRazonSocial() : "-",
-                empresa != null ? empresa.getRuc() : "-",
+                empresa != null ? empresa.getRazonSocial() : "",
+                empresa != null ? empresa.getRuc() : "",
                 c.getSubtotal(), c.getIgv(), c.getTotal(), c.getConcepto(),
                 c.isAplicaDetraccion(), c.getMontoDetraccion(), c.getEstado().name(),
                 pagos, c.getFechaRegistro());

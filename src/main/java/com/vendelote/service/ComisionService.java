@@ -122,7 +122,7 @@ public class ComisionService {
             Lote lote = lotes.get(c.getIdLote());
             Empresa empresa = empresas.get(c.getIdEmpresa());
             Venta venta = ventas.get(c.getIdVenta());
-            String nombreCliente = "-";
+            String nombreCliente = "";
             if (venta != null) {
                 String unidos = venta.getClientes().stream()
                         .map(vc -> clientes.get(vc.getIdCliente()))
@@ -149,8 +149,8 @@ public class ComisionService {
                     c.getMontoTotal(), c.getMontoPagado(), c.getMontoSaldo(), c.getMontoAnticipo(),
                     c.getPorcentajeAnticipo(), c.getMontoCuota(), c.getCantidadCuotas(),
                     c.getIdLote(),
-                    lote != null ? lote.getProyecto() + " Mz." + lote.getManzana() + " Lt." + lote.getNumero() : "-",
-                    c.getIdEmpresa(), empresa != null ? empresa.getRazonSocial() : "-",
+                    lote != null ? lote.getProyecto() + " Mz." + lote.getManzana() + " Lt." + lote.getNumero() : "",
+                    c.getIdEmpresa(), empresa != null ? empresa.getRazonSocial() : "",
                     nombreCliente,
                     c.getIdVendedorAsociado(), nombresAsociados.get(c.getIdVendedorAsociado()),
                     montoJefe, montoAsociado,

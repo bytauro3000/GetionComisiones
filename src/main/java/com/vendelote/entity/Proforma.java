@@ -67,7 +67,8 @@ public class Proforma implements TenantEntity {
     @CreationTimestamp
     private LocalDateTime fecha;
 
-    @Column(name = "id_cliente", nullable = false)
+    /** Cliente/prospecto (opcional: la proforma puede emitirse sin datos del cliente). */
+    @Column(name = "id_cliente")
     private Integer idCliente;
 
     @Column(name = "total", precision = 14, scale = 2)

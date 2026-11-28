@@ -5,7 +5,6 @@ import java.util.List;
 
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.NotEmpty;
-import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Pattern;
 import jakarta.validation.constraints.Size;
 import lombok.Data;
@@ -18,7 +17,7 @@ public class ProformaDTO {
     /** Empresa referencial (opcional): la proforma puede tener lotes de varias empresas. */
     private Integer idEmpresa;
 
-    @NotNull(message = "El cliente es obligatorio")
+    /** Cliente/prospecto (opcional). Null = proforma sin datos del cliente. */
     private Integer idCliente;
 
     /** Asociado que emite/atiende la proforma (opcional; null = jefe). */

@@ -98,7 +98,8 @@ public class ProformaService {
     @Transactional
     public Proforma crear(ProformaDTO dto) {
         Integer idV = TenantContext.idVendedorRequerido();
-        Cliente cliente = clienteService.buscar(dto.getIdCliente());
+        Cliente cliente = dto.getIdCliente() != null
+                ? clienteService.buscar(dto.getIdCliente()) : null;
         if (dto.getIdEmpresa() != null) {
             empresaService.buscar(dto.getIdEmpresa()); // valida tenant si viene empresa referencial
         }
@@ -108,7 +109,7 @@ public class ProformaService {
         proforma.setIdVendedorAsociado(
                 asociadoService.resolverAsociado(dto.getIdVendedorAsociado()));
         proforma.setIdEmpresa(dto.getIdEmpresa());
-        proforma.setIdCliente(cliente.getId());
+        proforma.setIdCliente(cliente != null ? cliente.getId() : null);
         proforma.setPublicToken(UUID.randomUUID().toString());
         proforma.setObservaciones(limpiar(dto.getObservaciones()));
         aplicarDetalles(proforma, dto, idV); // valida lotes ANTES de consumir correlativo
@@ -123,13 +124,14 @@ public class ProformaService {
         if (proforma.getEstado() != EstadoProforma.EMITIDA) {
             throw new NegocioException("Solo se pueden editar proformas emitidas");
         }
-        Cliente cliente = clienteService.buscar(dto.getIdCliente());
+        Cliente cliente = dto.getIdCliente() != null
+                ? clienteService.buscar(dto.getIdCliente()) : null;
         if (dto.getIdEmpresa() != null) {
             empresaService.buscar(dto.getIdEmpresa());
         }
 
         proforma.setIdEmpresa(dto.getIdEmpresa());
-        proforma.setIdCliente(cliente.getId());
+        proforma.setIdCliente(cliente != null ? cliente.getId() : null);
         if (TenantContext.esAsociado()) {
             proforma.setIdVendedorAsociado(TenantContext.idUsuarioActual());
         } else if (dto.getIdVendedorAsociado() != null) {

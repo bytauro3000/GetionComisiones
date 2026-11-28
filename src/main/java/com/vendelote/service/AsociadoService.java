@@ -8,12 +8,21 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import com.vendelote.dto.AsociadoDTO;
+import com.vendelote.dto.AsociadoEditarDTO;
 import com.vendelote.dto.AsociadoResumenDTO;
 import com.vendelote.entity.Usuario;
 import com.vendelote.enums.EstadoUsuario;
 import com.vendelote.enums.RolUsuario;
 import com.vendelote.exception.NegocioException;
+import com.vendelote.repository.ClienteRepository;
+import com.vendelote.repository.ComisionRepartoRepository;
+import com.vendelote.repository.ComisionRepository;
+import com.vendelote.repository.LiquidacionSocioRepository;
+import com.vendelote.repository.ProformaRepository;
+import com.vendelote.repository.RefreshTokenRepository;
+import com.vendelote.repository.SesionActivaRepository;
 import com.vendelote.repository.UsuarioRepository;
+import com.vendelote.repository.VentaRepository;
 import com.vendelote.security.TenantContext;
 
 import lombok.RequiredArgsConstructor;
@@ -31,6 +40,14 @@ public class AsociadoService {
 
     private final UsuarioRepository usuarioRepository;
     private final PasswordEncoder passwordEncoder;
+    private final VentaRepository ventaRepository;
+    private final ProformaRepository proformaRepository;
+    private final ClienteRepository clienteRepository;
+    private final ComisionRepository comisionRepository;
+    private final ComisionRepartoRepository comisionRepartoRepository;
+    private final LiquidacionSocioRepository liquidacionSocioRepository;
+    private final RefreshTokenRepository refreshTokenRepository;
+    private final SesionActivaRepository sesionActivaRepository;
 
     @Transactional(readOnly = true)
     public List<AsociadoResumenDTO> listar() {
@@ -68,6 +85,53 @@ public class AsociadoService {
         asociado.setEstado(EstadoUsuario.activo);
 
         return resumen(usuarioRepository.save(asociado));
+    }
+
+    @Transactional
+    public AsociadoResumenDTO editar(Integer id, AsociadoEditarDTO dto) {
+        Usuario asociado = buscarDelJefe(id);
+        String correo = dto.getCorreo().trim().toLowerCase(Locale.ROOT);
+
+        if (!correo.equals(asociado.getCorreo()) && usuarioRepository.existsByCorreo(correo)) {
+            throw new NegocioException("Ya existe una cuenta con ese correo");
+        }
+
+        asociado.setNombres(dto.getNombres().trim());
+        asociado.setApellidos(dto.getApellidos().trim());
+        asociado.setCorreo(correo);
+        asociado.setTelefono(limpiar(dto.getTelefono()));
+        String tipo = tipoDocumento(dto.getTipoDocumento());
+        String numero = limpiar(dto.getNumDocumento() != null
+                ? dto.getNumDocumento() : dto.getDni());
+        asociado.setTipoDocumento(tipo);
+        asociado.setNumDocumento(numero);
+        asociado.setDni("DNI".equals(tipo) ? numero : null);
+
+        return resumen(usuarioRepository.save(asociado));
+    }
+
+    @Transactional
+    public void eliminar(Integer id) {
+        Usuario asociado = buscarDelJefe(id);
+        Integer idUsuario = asociado.getId();
+        Integer idV = asociado.getIdVendedorJefe();
+
+        boolean tieneDatos = ventaRepository.existsByIdVendedorAsociado(idUsuario)
+                || proformaRepository.existsByIdVendedorAsociado(idUsuario)
+                || clienteRepository.existsByIdVendedorAsociado(idUsuario)
+                || comisionRepository.existsByIdVendedorAsociado(idUsuario)
+                || comisionRepartoRepository.existsByIdSocioAndIdVendedor(idUsuario, idV)
+                || liquidacionSocioRepository.existsByIdVendedorAndIdSocio(idV, idUsuario);
+        if (tieneDatos) {
+            throw new NegocioException(
+                    "El vendedor asociado tiene ventas, clientes o liquidaciones registradas. "
+                            + "Desactívalo en lugar de eliminarlo.");
+        }
+
+        // Limpia sesiones/tokens para no dejar filas huérfanas.
+        refreshTokenRepository.deleteByUsuarioId(idUsuario);
+        sesionActivaRepository.deleteByUsuarioId(idUsuario);
+        usuarioRepository.delete(asociado);
     }
 
     @Transactional

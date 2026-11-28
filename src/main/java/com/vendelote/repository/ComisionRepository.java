@@ -18,6 +18,8 @@ public interface ComisionRepository extends JpaRepository<Comision, Integer> {
 
     boolean existsByIdVendedorAndIdEmpresa(Integer idVendedor, Integer idEmpresa);
 
+    boolean existsByIdVendedorAsociado(Integer idVendedorAsociado);
+
 
     /** Borrado en cascada: elimina las filas del vendedor indicado. */
     void deleteByIdVendedor(Integer idVendedor);

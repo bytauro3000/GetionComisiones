@@ -13,5 +13,7 @@ public interface LiquidacionSocioRepository extends JpaRepository<LiquidacionSoc
     List<LiquidacionSocio> findByIdVendedorAndIdSocioOrderByFechaRegistroDesc(
             Integer idVendedor, Integer idSocio);
 
+    boolean existsByIdVendedorAndIdSocio(Integer idVendedor, Integer idSocio);
+
     void deleteByIdVendedor(Integer idVendedor);
 }

@@ -28,6 +28,8 @@ public interface ClienteRepository extends JpaRepository<Cliente, Integer> {
     boolean existsByIdVendedorAndIdVendedorAsociadoAndNumDocumentoAndIdNot(
             Integer idVendedor, Integer idVendedorAsociado, String numDocumento, Integer id);
 
+    boolean existsByIdVendedorAsociado(Integer idVendedorAsociado);
+
 
     /** Borrado en cascada: elimina las filas del vendedor indicado. */
     void deleteByIdVendedor(Integer idVendedor);

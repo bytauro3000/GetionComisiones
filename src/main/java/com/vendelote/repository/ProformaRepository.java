@@ -15,6 +15,8 @@ public interface ProformaRepository extends JpaRepository<Proforma, Integer> {
 
     Optional<Proforma> findByPublicToken(String publicToken);
 
+    boolean existsByIdVendedorAsociado(Integer idVendedorAsociado);
+
 
     /** Borrado en cascada: elimina las filas del vendedor indicado. */
     void deleteByIdVendedor(Integer idVendedor);

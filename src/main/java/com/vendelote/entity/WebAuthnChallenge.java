@@ -5,7 +5,6 @@ import java.time.LocalDateTime;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
 import jakarta.persistence.Id;
-import jakarta.persistence.Lob;
 import jakarta.persistence.Table;
 import lombok.AllArgsConstructor;
 import lombok.Getter;
@@ -34,8 +33,7 @@ public class WebAuthnChallenge {
     @Column(name = "id_usuario")
     private Integer idUsuario;
 
-    @Lob
-    @Column(name = "request_json", nullable = false)
+    @Column(name = "request_json", nullable = false, columnDefinition = "longtext")
     private String requestJson;
 
     @Column(name = "expires_at", nullable = false)

@@ -1,6 +1,7 @@
 package com.vendelote.config;
 
 import java.util.Arrays;
+import java.util.List;
 import java.util.Set;
 import java.util.stream.Collectors;
 
@@ -11,6 +12,7 @@ import org.springframework.context.annotation.Configuration;
 import com.yubico.webauthn.CredentialRepository;
 import com.yubico.webauthn.RelyingParty;
 import com.yubico.webauthn.data.AttestationConveyancePreference;
+import com.yubico.webauthn.data.PublicKeyCredentialParameters;
 import com.yubico.webauthn.data.RelyingPartyIdentity;
 
 
@@ -44,6 +46,9 @@ public class WebAuthnConfig {
                 .allowUntrustedAttestation(true)
                 .validateSignatureCounter(true)
                 .attestationConveyancePreference(AttestationConveyancePreference.NONE)
+                .preferredPubkeyParams(List.of(
+                        PublicKeyCredentialParameters.ES256,
+                        PublicKeyCredentialParameters.RS256))
                 .build();
     }
 }

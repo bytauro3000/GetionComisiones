@@ -41,6 +41,12 @@ services:
       - key: COOKIE_SAME_SITE
         value: None
 
+      # WebAuthn / passkeys
+      - key: WEBAUTHN_RP_ID
+        value: inmo-ventas.vercel.app
+      - key: WEBAUTHN_ORIGINS
+        value: https://inmo-ventas.vercel.app
+
       # Integraciones
       - key: DECOLECTA_TOKEN
         sync: false

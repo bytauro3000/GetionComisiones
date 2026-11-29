@@ -1,6 +1,7 @@
 package com.vendelote.entity;
 
 import java.time.LocalDateTime;
+import java.util.UUID;
 
 import org.hibernate.annotations.CreationTimestamp;
 
@@ -14,6 +15,7 @@ import jakarta.persistence.Enumerated;
 import jakarta.persistence.GeneratedValue;
 import jakarta.persistence.GenerationType;
 import jakarta.persistence.Id;
+import jakarta.persistence.PrePersist;
 import jakarta.persistence.Table;
 import lombok.AllArgsConstructor;
 import lombok.Getter;
@@ -73,4 +75,14 @@ public class Usuario {
     /** Solo para VENDEDOR_ASOCIADO: usuario jefe al que pertenece. */
     @Column(name = "id_vendedor_jefe")
     private Integer idVendedorJefe;
+
+    @Column(name = "webauthn_user_handle", length = 64, unique = true)
+    private String webauthnUserHandle;
+
+    @PrePersist
+    void asegurarHandleWebAuthn() {
+        if (webauthnUserHandle == null || webauthnUserHandle.isBlank()) {
+            webauthnUserHandle = UUID.randomUUID().toString().replace("-", "");
+        }
+    }
 }

@@ -24,5 +24,7 @@ public interface UsuarioRepository extends JpaRepository<Usuario, Integer> {
 
     Optional<Usuario> findByIdAndIdVendedorJefe(Integer id, Integer idVendedorJefe);
 
+    Optional<Usuario> findByWebauthnUserHandle(String webauthnUserHandle);
+
     long countByRol(RolUsuario rol);
 }

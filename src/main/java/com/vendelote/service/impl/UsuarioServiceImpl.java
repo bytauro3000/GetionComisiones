@@ -42,6 +42,7 @@ import com.vendelote.repository.SesionActivaRepository;
 import com.vendelote.repository.UsuarioRepository;
 import com.vendelote.repository.VendedorEmpresaRepository;
 import com.vendelote.repository.VentaRepository;
+import com.vendelote.repository.WebAuthnCredentialRepository;
 import com.vendelote.security.TenantContext;
 import com.vendelote.service.DeclectaService;
 import com.vendelote.service.UsuarioService;
@@ -75,6 +76,7 @@ public class UsuarioServiceImpl implements UserDetailsService, UsuarioService {
     private final VendedorEmpresaRepository vendedorEmpresaRepository;
     private final SecuenciaRepository secuenciaRepository;
     private final SesionActivaRepository sesionActivaRepository;
+    private final WebAuthnCredentialRepository webAuthnCredentialRepository;
 
     @Override
     public UserDetails loadUserByUsername(String correo) throws UsernameNotFoundException {
@@ -227,7 +229,9 @@ public class UsuarioServiceImpl implements UserDetailsService, UsuarioService {
 
         aplicarDatos(usuarioDB, dto, false);
 
-        if (dto.getContrasena() != null && !dto.getContrasena().trim().isEmpty()) {
+        boolean cambiaClave = dto.getContrasena() != null
+                && !dto.getContrasena().trim().isEmpty();
+        if (cambiaClave) {
             usuarioDB.setContrasena(passwordEncoder.encode(dto.getContrasena()));
         }
 
@@ -241,6 +245,10 @@ public class UsuarioServiceImpl implements UserDetailsService, UsuarioService {
         }
 
         Usuario guardado = usuarioRepository.save(usuarioDB);
+        if (cambiaClave) {
+            refreshTokenRepository.revokeAllFromUsuario(guardado);
+            webAuthnCredentialRepository.deleteByIdUsuario(guardado.getId());
+        }
         return toDTO(guardado);
     }
 
@@ -275,8 +283,8 @@ public class UsuarioServiceImpl implements UserDetailsService, UsuarioService {
         usuarioDB.setContrasena(passwordEncoder.encode(nuevaContrasena));
         usuarioRepository.save(usuarioDB);
 
-        // Cerrar todas las sesiones con la contraseña anterior
         refreshTokenRepository.revokeAllFromUsuario(usuarioDB);
+        webAuthnCredentialRepository.deleteByIdUsuario(usuarioDB.getId());
     }
 
     /**

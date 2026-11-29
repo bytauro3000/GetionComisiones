@@ -35,6 +35,12 @@ public class GlobalExceptionHandler {
         return ResponseEntity.status(HttpStatus.UNAUTHORIZED).body(new MensajeErrorDTO(mensaje));
     }
 
+    @ExceptionHandler(WebAuthnAuthenticationException.class)
+    public ResponseEntity<MensajeErrorDTO> handleWebAuthn(WebAuthnAuthenticationException e) {
+        return ResponseEntity.status(HttpStatus.UNAUTHORIZED)
+                .body(new MensajeErrorDTO(e.getMessage()));
+    }
+
     @ExceptionHandler(MethodArgumentNotValidException.class)
     public ResponseEntity<MensajeErrorDTO> handleValidacion(MethodArgumentNotValidException e) {
         String mensaje = e.getBindingResult().getFieldErrors().stream()

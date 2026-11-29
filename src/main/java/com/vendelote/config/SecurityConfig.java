@@ -25,6 +25,7 @@ import org.springframework.web.cors.UrlBasedCorsConfigurationSource;
 import jakarta.servlet.http.HttpServletResponse;
 
 import com.vendelote.security.JwtAuthenticationFilter;
+import com.vendelote.security.WebAuthnOriginFilter;
 
 @Configuration
 @EnableWebSecurity
@@ -35,7 +36,8 @@ public class SecurityConfig {
     private String[] allowedOrigins;
 
     @Bean
-    public SecurityFilterChain filterChain(HttpSecurity http, JwtAuthenticationFilter jwtFilter) throws Exception {
+    public SecurityFilterChain filterChain(HttpSecurity http, JwtAuthenticationFilter jwtFilter,
+                                           WebAuthnOriginFilter webAuthnOriginFilter) throws Exception {
         return http
             .cors(cors -> cors.configurationSource(corsConfigurationSource()))
             .csrf(AbstractHttpConfigurer::disable)
@@ -145,6 +147,7 @@ public class SecurityConfig {
                 response.getWriter().write(
                     "{\"error\":\"unauthorized\",\"mensaje\":\"No autenticado o token expirado\"}");
             }))
+            .addFilterBefore(webAuthnOriginFilter, UsernamePasswordAuthenticationFilter.class)
             .addFilterBefore(jwtFilter, UsernamePasswordAuthenticationFilter.class)
             .build();
     }

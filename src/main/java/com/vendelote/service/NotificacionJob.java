@@ -3,22 +3,22 @@ package com.vendelote.service;
 import java.time.LocalDate;
 import java.time.format.DateTimeFormatter;
 import java.util.List;
+import java.util.stream.Collectors;
 
 import org.springframework.boot.context.event.ApplicationReadyEvent;
 import org.springframework.context.event.EventListener;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Component;
 
-import com.vendelote.entity.Lote;
-import com.vendelote.enums.EstadoLote;
-import com.vendelote.repository.LoteRepository;
+import com.vendelote.entity.Separacion;
+import com.vendelote.enums.EstadoSeparacion;
+import com.vendelote.repository.SeparacionRepository;
 
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 
 /**
  * Genera avisos (in-app) para las separaciones PROPIAS que vencen en 3 y 1 días.
- * Corre a diario a las 08:00 (configurable con app.notificaciones.cron).
  */
 @Slf4j
 @Component
@@ -27,25 +27,27 @@ public class NotificacionJob {
 
     private static final DateTimeFormatter FMT = DateTimeFormatter.ofPattern("dd/MM/yyyy");
 
-    private final LoteRepository loteRepository;
+    private final SeparacionRepository separacionRepository;
     private final NotificacionService notificacionService;
 
     @Scheduled(cron = "${app.notificaciones.cron:0 0 8 * * *}")
-    public void avisarSeparacionesPorVencer() {        LocalDate hoy = LocalDate.now();
+    public void avisarSeparacionesPorVencer() {
+        LocalDate hoy = LocalDate.now();
         int creadas = 0;
         for (int dias : new int[] { 3, 1 }) {
             LocalDate fecha = hoy.plusDays(dias);
-            List<Lote> lotes = loteRepository
-                    .findByEstadoAndSeparacionAjenaFalseAndFechaVinceSeparacion(
-                            EstadoLote.RESERVADO, fecha);
-            for (Lote lote : lotes) {
-                String clave = "SEP:" + dias + ":" + lote.getId() + ":" + fecha;
-                String mensaje = "El lote " + lote.getProyecto()
-                        + " Mz." + lote.getManzana() + " Lt." + lote.getNumero()
-                        + " vence en " + dias + " día(s) (" + fecha.format(FMT) + ").";
-                notificacionService.crear(lote.getIdVendedor(),
+            List<Separacion> separaciones = separacionRepository
+                    .findByEstadoAndAjenaFalseAndFechaVence(EstadoSeparacion.RESERVADA, fecha);
+            for (Separacion sep : separaciones) {
+                String clave = "SEP:" + dias + ":" + sep.getId() + ":" + fecha;
+                String detalle = sep.getLotes().stream()
+                        .map(l -> "Mz." + l.getManzana() + " Lt." + l.getNumero())
+                        .collect(Collectors.joining(", "));
+                String mensaje = "La separación " + sep.getNumero() + " (" + detalle + ") vence en "
+                        + dias + " día(s) (" + fecha.format(FMT) + ").";
+                notificacionService.crear(sep.getIdVendedor(),
                         "SEPARACION_POR_VENCER", "Separación por vencer", mensaje,
-                        lote.getId(), clave);
+                        sep.getId(), clave);
                 creadas++;
             }
         }
@@ -54,7 +56,6 @@ public class NotificacionJob {
         }
     }
 
-    /** Además del cron, se ejecuta al arrancar para generar avisos de inmediato. */
     @EventListener(ApplicationReadyEvent.class)
     public void alIniciar() {
         avisarSeparacionesPorVencer();

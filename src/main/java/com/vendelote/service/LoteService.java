@@ -13,6 +13,8 @@ import org.springframework.transaction.annotation.Transactional;
 import com.vendelote.dto.LoteDTO;
 import com.vendelote.dto.LoteEstadoDTO;
 import com.vendelote.dto.LoteSeparacionDTO;
+import com.vendelote.dto.SeparacionCrearDTO;
+import com.vendelote.dto.SeparacionLoteCrearDTO;
 import com.vendelote.entity.Empresa;
 import com.vendelote.entity.Lote;
 import com.vendelote.entity.Proyecto;
@@ -34,6 +36,7 @@ public class LoteService {
     private final VentaLoteRepository ventaLoteRepository;
     private final EmpresaService empresaService;
     private final ProyectoService proyectoService;
+    private final SeparacionService separacionService;
 
     @Transactional
     public List<Lote> listar(Integer idEmpresa, Integer idProyecto, String estado) {
@@ -126,41 +129,29 @@ public class LoteService {
      */
     @Transactional
     public Lote separar(Integer id, LoteSeparacionDTO dto) {
-        Lote lote = buscar(id);
-        if (tieneVentaActiva(lote)) {
-            throw new NegocioException(
-                    "El lote tiene una venta activa: anule la venta antes de separarlo");
-        }
-        if (dto.getFechaVence().isBefore(LocalDate.now())) {
-            throw new NegocioException("La fecha de vencimiento ya pasó");
-        }
+        buscar(id); // valida tenant
 
-        lote.setEstado(EstadoLote.RESERVADO);
-        lote.setFechaVinceSeparacion(dto.getFechaVence());
-        lote.setMontoSeparacion(dto.getMonto());
-        lote.setSeparacionAjena(dto.isAjena());
-        lote.setClienteSeparacion(limpiar(dto.getCliente()));
-        lote.setNotaSeparacion(limpiar(dto.getNota()));
-        lote.setMotivoEstado(null);
-        return loteRepository.save(lote);
+        SeparacionCrearDTO crear = new SeparacionCrearDTO();
+        crear.setFechaSeparacion(LocalDate.now());
+        crear.setFechaVence(dto.getFechaVence());
+        crear.setMonto(dto.getMonto() != null ? dto.getMonto() : BigDecimal.ZERO);
+        crear.setClienteNombres(dto.getCliente());
+        crear.setNota(dto.getNota());
+        crear.setAjena(dto.isAjena());
+        SeparacionLoteCrearDTO lote = new SeparacionLoteCrearDTO();
+        lote.setIdLote(id);
+        crear.setLotes(List.of(lote));
+
+        separacionService.crear(crear);
+        return buscar(id);
     }
 
-    /** Libera una separación: el lote vuelve a DISPONIBLE. */
+    /** Libera la separación del lote: el lote vuelve a DISPONIBLE. */
     @Transactional
     public Lote liberarSeparacion(Integer id) {
-        Lote lote = buscar(id);
-        if (tieneVentaActiva(lote)) {
-            throw new NegocioException(
-                    "El lote tiene una venta activa: anule la venta antes de liberarlo");
-        }
-        lote.setEstado(EstadoLote.DISPONIBLE);
-        lote.setFechaVinceSeparacion(null);
-        lote.setMontoSeparacion(null);
-        lote.setSeparacionAjena(false);
-        lote.setClienteSeparacion(null);
-        lote.setNotaSeparacion(null);
-        lote.setMotivoEstado(null);
-        return loteRepository.save(lote);
+        buscar(id); // valida tenant
+        separacionService.liberarLote(id);
+        return buscar(id);
     }
 
     /** Lotes separados (RESERVADO) del vendedor, con días restantes y aviso de vencimiento. */
@@ -196,7 +187,8 @@ public class LoteService {
                         "Para separar un lote use la acción Separar (indica el plazo y el monto)");
             }
         } else {
-            // Al salir de RESERVADO se limpian los datos de la separación.
+            // Al salir de RESERVADO se cierra la separación vigente (si existe).
+            separacionService.cerrarPorLote(lote.getId());
             lote.setFechaVinceSeparacion(null);
             lote.setMontoSeparacion(null);
             lote.setSeparacionAjena(false);

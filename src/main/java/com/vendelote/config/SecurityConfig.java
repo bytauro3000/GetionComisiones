@@ -47,6 +47,7 @@ public class SecurityConfig {
                     "/api/auth/**",
                     "/api/public/**",
                     "/api/proformas/pdf-publico/**",
+                    "/api/separaciones/pdf-publico/**",
                     "/ws/**",
                     "/actuator/health",
                     "/error"
@@ -59,6 +60,9 @@ public class SecurityConfig {
                 ).hasAuthority("ROLE_ADMINISTRADOR")
                 // ── Vendedores asociados: solo el jefe de ese equipo ─────────────
                 .requestMatchers("/api/asociados/**").hasAuthority("ROLE_VENDEDOR")
+                // ── Recibos de separación: solo el jefe ──────────────────────────
+                .requestMatchers("/api/separaciones/**")
+                    .hasAnyAuthority("ROLE_VENDEDOR", "ROLE_ADMINISTRADOR")
                 // Aprobar/rechazar/anular ventas: solo el jefe.
                 .requestMatchers(
                     org.springframework.http.HttpMethod.POST,

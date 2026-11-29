@@ -1,0 +1,356 @@
+package com.vendelote.service;
+
+import java.math.BigDecimal;
+import java.time.LocalDate;
+import java.util.ArrayList;
+import java.util.HashSet;
+import java.util.List;
+import java.util.Locale;
+import java.util.Set;
+import java.util.UUID;
+
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+
+import com.vendelote.dto.SeparacionCrearDTO;
+import com.vendelote.dto.SeparacionDTO;
+import com.vendelote.dto.SeparacionLoteCrearDTO;
+import com.vendelote.dto.SeparacionLoteDTO;
+import com.vendelote.entity.Empresa;
+import com.vendelote.entity.Lote;
+import com.vendelote.entity.SecuenciaSeparacion;
+import com.vendelote.entity.Separacion;
+import com.vendelote.entity.SeparacionLote;
+import com.vendelote.enums.EstadoLote;
+import com.vendelote.enums.EstadoSeparacion;
+import com.vendelote.enums.EstadoVenta;
+import com.vendelote.exception.NegocioException;
+import com.vendelote.repository.EmpresaRepository;
+import com.vendelote.repository.LoteRepository;
+import com.vendelote.repository.SecuenciaSeparacionRepository;
+import com.vendelote.repository.SeparacionLoteRepository;
+import com.vendelote.repository.SeparacionRepository;
+import com.vendelote.repository.VentaLoteRepository;
+import com.vendelote.security.TenantContext;
+
+import lombok.RequiredArgsConstructor;
+
+/**
+ * Recibos de separación multi-lote con serie RS-000001.
+ *
+ * Reglas:
+ * - Un recibo agrupa uno o varios lotes y tiene un monto único (editable).
+ * - Máximo un mes de vigencia.
+ * - Al registrar la venta, si incluye todos los lotes del recibo, se convierte
+ *   en CONVERTIDA y su monto se aplica a la inicial del contrato.
+ */
+@Service
+@RequiredArgsConstructor
+public class SeparacionService {
+
+    private final SeparacionRepository separacionRepository;
+    private final SeparacionLoteRepository separacionLoteRepository;
+    private final SecuenciaSeparacionRepository secuenciaRepository;
+    private final LoteRepository loteRepository;
+    private final EmpresaRepository empresaRepository;
+    private final VentaLoteRepository ventaLoteRepository;
+
+    @Transactional(readOnly = true)
+    public List<SeparacionDTO> listar() {
+        Integer idV = TenantContext.idVendedorRequerido();
+        return separacionRepository
+                .findByIdVendedorAndEstadoOrderByFechaRegistroDesc(idV, EstadoSeparacion.RESERVADA)
+                .stream().map(this::toDTO).toList();
+    }
+
+    @Transactional(readOnly = true)
+    public SeparacionDTO obtener(Integer id) {
+        return toDTO(buscar(id));
+    }
+
+    @Transactional(readOnly = true)
+    public Separacion buscar(Integer id) {
+        Integer idV = TenantContext.idVendedorRequerido();
+        return separacionRepository.findByIdAndIdVendedor(id, idV)
+                .orElseThrow(() -> new NegocioException("Separación no encontrada"));
+    }
+
+    @Transactional(readOnly = true)
+    public Separacion buscarPorToken(String token) {
+        if (token == null || token.isBlank()) {
+            throw new NegocioException("Enlace no válido");
+        }
+        return separacionRepository.findByPublicToken(token.trim())
+                .orElseThrow(() -> new NegocioException("Enlace no válido o vencido"));
+    }
+
+    @Transactional
+    public SeparacionDTO crear(SeparacionCrearDTO dto) {
+        Integer idV = TenantContext.idVendedorRequerido();
+
+        LocalDate fechaSeparacion = dto.getFechaSeparacion() != null
+                ? dto.getFechaSeparacion() : LocalDate.now();
+        LocalDate fechaVence = dto.getFechaVence();
+        if (fechaVence.isBefore(fechaSeparacion)) {
+            throw new NegocioException("La fecha de vencimiento no puede ser anterior a la separación");
+        }
+        if (fechaVence.isAfter(fechaSeparacion.plusDays(31))) {
+            throw new NegocioException("La separación no puede superar un mes de vigencia");
+        }
+
+        List<SeparacionLoteCrearDTO> lineas = dto.getLotes();
+        if (lineas == null || lineas.isEmpty()) {
+            throw new NegocioException("Agregue al menos un lote");
+        }
+
+        List<Integer> idsLotes = lineas.stream().map(SeparacionLoteCrearDTO::getIdLote)
+                .distinct().toList();
+        if (idsLotes.size() != lineas.size()) {
+            throw new NegocioException("Hay lotes repetidos en la separación");
+        }
+
+        // Valida disponibilidad de cada lote.
+        List<Lote> lotes = new ArrayList<>();
+        for (Integer idLote : idsLotes) {
+            Lote lote = loteRepository.findByIdAndIdVendedor(idLote, idV)
+                    .orElseThrow(() -> new NegocioException("Lote no encontrado"));
+            if (lote.getEstado() == EstadoLote.VENDIDO) {
+                throw new NegocioException("El lote Mz." + lote.getManzana()
+                        + " Lt." + lote.getNumero() + " ya está vendido");
+            }
+            if (ventaLoteRepository.existsByVenta_IdVendedorAndIdLoteAndVenta_Estado(
+                    idV, lote.getId(), EstadoVenta.ACTIVA)) {
+                throw new NegocioException("El lote Mz." + lote.getManzana()
+                        + " Lt." + lote.getNumero() + " tiene una venta activa");
+            }
+            if (!separacionLoteRepository.findBySeparacion_EstadoAndIdLoteIn(
+                    EstadoSeparacion.RESERVADA, List.of(lote.getId())).isEmpty()) {
+                throw new NegocioException("El lote Mz." + lote.getManzana()
+                        + " Lt." + lote.getNumero() + " ya está en una separación vigente");
+            }
+            lotes.add(lote);
+        }
+
+        Separacion separacion = new Separacion();
+        separacion.setIdVendedor(idV);
+        separacion.setNumero(siguienteNumero(idV));
+        separacion.setFechaSeparacion(fechaSeparacion);
+        separacion.setFechaVence(fechaVence);
+        separacion.setClienteNombres(limpiar(dto.getClienteNombres()));
+        separacion.setClienteDocumento(limpiar(dto.getClienteDocumento()));
+        separacion.setClienteTelefono(limpiar(dto.getClienteTelefono()));
+        separacion.setMonto(dto.getMonto() != null ? dto.getMonto() : BigDecimal.ZERO);
+        separacion.setNota(limpiar(dto.getNota()));
+        separacion.setAjena(dto.isAjena());
+        separacion.setEstado(EstadoSeparacion.RESERVADA);
+        separacion.setPublicToken(UUID.randomUUID().toString());
+
+        for (SeparacionLoteCrearDTO linea : lineas) {
+            Lote lote = lotes.stream().filter(l -> l.getId().equals(linea.getIdLote()))
+                    .findFirst().orElseThrow();
+            SeparacionLote sl = new SeparacionLote();
+            sl.setSeparacion(separacion);
+            sl.setIdLote(lote.getId());
+            sl.setEmpresaNombre(nombreEmpresa(lote.getIdEmpresa(), idV));
+            sl.setPrograma(lote.getProyecto());
+            sl.setManzana(lote.getManzana());
+            sl.setNumero(lote.getNumero());
+            sl.setAreaM2(lote.getAreaM2());
+            sl.setPrecioM2(lote.getPrecioM2());
+            sl.setPrecio(lote.getPrecio());
+            sl.setInicial(linea.getInicial() != null ? linea.getInicial() : lote.getInicial());
+            sl.setNumCuotas(linea.getNumCuotas() != null ? linea.getNumCuotas() : lote.getNumCuotas());
+            separacion.getLotes().add(sl);
+
+            lote.setEstado(EstadoLote.RESERVADO);
+            lote.setMotivoEstado(null);
+            loteRepository.save(lote);
+        }
+
+        return toDTO(separacionRepository.save(separacion));
+    }
+
+    @Transactional
+    public void anular(Integer id) {
+        Separacion separacion = buscar(id);
+        if (separacion.getEstado() != EstadoSeparacion.RESERVADA) {
+            throw new NegocioException("La separación ya no está vigente");
+        }
+        liberarLotesDe(separacion);
+        separacion.setEstado(EstadoSeparacion.ANULADA);
+        separacionRepository.save(separacion);
+    }
+
+    /** Libera un lote individual (página de Lotes). */
+    @Transactional
+    public void liberarLote(Integer idLote) {
+        Integer idV = TenantContext.idVendedorRequerido();
+        List<SeparacionLote> lineas = separacionLoteRepository
+                .findBySeparacion_EstadoAndIdLoteIn(EstadoSeparacion.RESERVADA, List.of(idLote));
+        if (lineas.isEmpty()) {
+            return;
+        }
+        Separacion separacion = lineas.get(0).getSeparacion();
+        if (separacion.getLotes().size() <= 1) {
+            anular(separacion.getId());
+            return;
+        }
+        // Varios lotes: se quita solo este lote del recibo.
+        separacion.getLotes().removeIf(l -> l.getIdLote().equals(idLote));
+        liberarLote(loteRepository.findByIdAndIdVendedor(idLote, idV).orElse(null));
+        separacionRepository.save(separacion);
+    }
+
+    /**
+     * Cierra la separación que contiene un lote (p. ej. al marcarlo VENDIDO
+     * manualmente desde la tabla). No modifica el estado del lote.
+     */
+    @Transactional
+    public void cerrarPorLote(Integer idLote) {
+        List<SeparacionLote> lineas = separacionLoteRepository
+                .findBySeparacion_EstadoAndIdLoteIn(EstadoSeparacion.RESERVADA, List.of(idLote));
+        if (lineas.isEmpty()) {
+            return;
+        }
+        Separacion separacion = lineas.get(0).getSeparacion();
+        if (separacion.getLotes().size() <= 1) {
+            separacion.setEstado(EstadoSeparacion.ANULADA);
+        } else {
+            separacion.getLotes().removeIf(l -> l.getIdLote().equals(idLote));
+        }
+        separacionRepository.save(separacion);
+    }
+
+    // ── Conversión a venta ────────────────────────────────────────────────────
+
+    /**
+     * Valida las separaciones que cubren los lotes de una venta (opción 1: la
+     * venta debe incluir TODOS los lotes del recibo). Devuelve las separaciones.
+     */
+    @Transactional(readOnly = true)
+    public List<Separacion> validarParaVenta(Integer idV, List<Integer> idsLotes) {
+        if (idsLotes == null || idsLotes.isEmpty()) {
+            return List.of();
+        }
+        List<SeparacionLote> lineas = separacionLoteRepository
+                .findBySeparacion_EstadoAndIdLoteIn(EstadoSeparacion.RESERVADA, idsLotes);
+        if (lineas.isEmpty()) {
+            return List.of();
+        }
+        Set<Integer> idsSeparaciones = new HashSet<>();
+        lineas.forEach(l -> idsSeparaciones.add(l.getSeparacion().getId()));
+        List<Separacion> separaciones = separacionRepository.findAllById(idsSeparaciones);
+
+        Set<Integer> enVenta = new HashSet<>(idsLotes);
+        for (Separacion s : separaciones) {
+            if (s.isAjena()) {
+                throw new NegocioException("El lote está separado por otro vendedor ("
+                        + s.getNumero() + "). No se puede vender.");
+            }
+            boolean todos = s.getLotes().stream().allMatch(sl -> enVenta.contains(sl.getIdLote()));
+            if (!todos) {
+                throw new NegocioException("La separación " + s.getNumero()
+                        + " incluye más lotes. Para convertirla, la venta debe incluir todos "
+                        + "sus lotes o libera los demás primero.");
+            }
+        }
+        return separaciones;
+    }
+
+    /** Marca las separaciones como CONVERTIDAS y devuelve la suma de montos. */
+    @Transactional
+    public BigDecimal convertir(List<Separacion> separaciones, Integer idVenta) {
+        BigDecimal total = BigDecimal.ZERO;
+        if (separaciones == null) {
+            return total;
+        }
+        for (Separacion s : separaciones) {
+            if (s.getEstado() != EstadoSeparacion.RESERVADA) {
+                continue;
+            }
+            s.setEstado(EstadoSeparacion.CONVERTIDA);
+            s.setIdVenta(idVenta);
+            separacionRepository.save(s);
+            if (s.getMonto() != null) {
+                total = total.add(s.getMonto());
+            }
+        }
+        return total;
+    }
+
+    // ── Helpers ────────────────────────────────────────────────────────────────
+
+    private void liberarLotesDe(Separacion separacion) {
+        Integer idV = separacion.getIdVendedor();
+        for (SeparacionLote sl : separacion.getLotes()) {
+            liberarLote(loteRepository.findByIdAndIdVendedor(sl.getIdLote(), idV).orElse(null));
+        }
+    }
+
+    private void liberarLote(Lote lote) {
+        if (lote == null) {
+            return;
+        }
+        if (lote.getEstado() == EstadoLote.RESERVADO) {
+            lote.setEstado(EstadoLote.DISPONIBLE);
+            lote.setMotivoEstado(null);
+            loteRepository.save(lote);
+        }
+    }
+
+    private String nombreEmpresa(Integer idEmpresa, Integer idV) {
+        if (idEmpresa == null) {
+            return null;
+        }
+        return empresaRepository.findByIdAndIdVendedor(idEmpresa, idV)
+                .map(e -> e.getNombreComercial() != null && !e.getNombreComercial().isBlank()
+                        ? e.getNombreComercial() : e.getRazonSocial())
+                .orElse(null);
+    }
+
+    /** RS-000001: incrementa la secuencia del vendedor con bloqueo de fila. */
+    private String siguienteNumero(Integer idVendedor) {
+        SecuenciaSeparacion secuencia = secuenciaRepository.bloquear(idVendedor).orElse(null);
+        if (secuencia == null) {
+            secuencia = new SecuenciaSeparacion();
+            secuencia.setIdVendedor(idVendedor);
+            secuencia.setUltimoNumero(maxNumeroExistente(idVendedor));
+        }
+        secuencia.setUltimoNumero(secuencia.getUltimoNumero() + 1);
+        secuenciaRepository.save(secuencia);
+        return String.format("RS-%06d", secuencia.getUltimoNumero());
+    }
+
+    private int maxNumeroExistente(Integer idVendedor) {
+        return separacionRepository.findByIdVendedorOrderByFechaRegistroDesc(idVendedor).stream()
+                .map(Separacion::getNumero)
+                .filter(n -> n != null && n.startsWith("RS-"))
+                .map(n -> n.substring(3))
+                .map(s -> {
+                    try {
+                        return Integer.parseInt(s);
+                    } catch (NumberFormatException e) {
+                        return 0;
+                    }
+                })
+                .max(Integer::compareTo)
+                .orElse(0);
+    }
+
+    private String limpiar(String valor) {
+        return valor == null || valor.isBlank() ? null : valor.trim();
+    }
+
+    private SeparacionDTO toDTO(Separacion s) {
+        List<SeparacionLoteDTO> lotes = s.getLotes().stream().map(l -> new SeparacionLoteDTO(
+                l.getIdLote(), l.getEmpresaNombre(), l.getPrograma(), l.getManzana(),
+                l.getNumero(), l.getAreaM2(), l.getPrecioM2(), l.getPrecio(),
+                l.getInicial(), l.getNumCuotas())).toList();
+        return new SeparacionDTO(
+                s.getId(), s.getNumero(), s.getFechaSeparacion(), s.getFechaVence(),
+                s.getClienteNombres(), s.getClienteDocumento(), s.getClienteTelefono(),
+                s.getMonto(), s.getNota(), s.isAjena(),
+                s.getEstado() != null ? s.getEstado().name() : null,
+                s.getIdVenta(), s.getPublicToken(), s.getFechaRegistro(), lotes);
+    }
+}

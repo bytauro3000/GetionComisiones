@@ -35,5 +35,8 @@ public class VentaDetalleDTO {
     private ComisionResumenDTO comision;
     private List<PagoComisionDTO> pagos;
 
+    /** Depósito de separación aplicado a la inicial (null/0 si no hubo). */
+    private BigDecimal montoSeparacionAplicado;
+
     private LocalDateTime fechaRegistro;
 }

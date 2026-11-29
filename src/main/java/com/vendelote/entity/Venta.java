@@ -97,6 +97,10 @@ public class Venta implements TenantEntity {
     @Column(name = "modalidad", nullable = false, length = 20)
     private ModalidadVenta modalidad;
 
+    /** Depósito de separación ya pagado, aplicado contra la inicial del contrato. */
+    @Column(name = "monto_separacion_aplicado", precision = 14, scale = 2)
+    private BigDecimal montoSeparacionAplicado;
+
     /** Monto total de comisión acordado (USD). Null = calcular con el % del parámetro. */
     @Column(name = "comision_manual", precision = 14, scale = 2)
     private BigDecimal comisionManual;

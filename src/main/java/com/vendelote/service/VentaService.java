@@ -26,6 +26,7 @@ import com.vendelote.entity.Empresa;
 import com.vendelote.entity.Lote;
 import com.vendelote.entity.ParametroComision;
 import com.vendelote.entity.PagoComision;
+import com.vendelote.entity.Separacion;
 import com.vendelote.entity.Usuario;
 import com.vendelote.entity.Venta;
 import com.vendelote.entity.VentaCliente;
@@ -87,6 +88,7 @@ public class VentaService {
     private final ClienteService clienteService;
     private final ComisionRepartoService repartoService;
     private final AsociadoService asociadoService;
+    private final SeparacionService separacionService;
     private final UsuarioRepository usuarioRepository;
 
     @Transactional(readOnly = true)
@@ -167,6 +169,9 @@ public class VentaService {
 
         validarLotesDisponibles(idV, lotes);
 
+        // Separaciones que cubren estos lotes (opción 1: deben incluirse todos).
+        List<Separacion> separaciones = separacionService.validarParaVenta(idV, idsLotes);
+
         List<Cliente> clientes = idsClientes.stream().map(clienteService::buscar).toList();
 
         if (dto.getFechaVenta().isAfter(LocalDate.now())) {
@@ -241,6 +246,13 @@ public class VentaService {
             loteRepository.save(lote);
         }
 
+        // Convierte las separaciones y aplica su monto a la inicial del contrato.
+        BigDecimal aplicado = separacionService.convertir(separaciones, guardada.getId());
+        if (aplicado.signum() > 0) {
+            guardada.setMontoSeparacionAplicado(aplicado);
+            ventaRepository.save(guardada);
+        }
+
         return detalle(guardada.getId());
     }
 
@@ -259,6 +271,10 @@ public class VentaService {
                 .map(vl -> loteService.buscar(vl.getIdLote())).toList();
         validarLotesDisponibles(venta.getIdVendedor(), lotes);
 
+        List<Integer> idsLotes = lotes.stream().map(Lote::getId).toList();
+        List<Separacion> separaciones = separacionService.validarParaVenta(
+                venta.getIdVendedor(), idsLotes);
+
         ParametroComision parametro = parametroService.resolver(venta.getIdEmpresa());
         venta.setEstado(EstadoVenta.ACTIVA);
         ventaRepository.save(venta);
@@ -269,6 +285,12 @@ public class VentaService {
         for (Lote lote : lotes) {
             lote.setEstado(EstadoLote.VENDIDO);
             loteRepository.save(lote);
+        }
+
+        BigDecimal aplicado = separacionService.convertir(separaciones, venta.getId());
+        if (aplicado.signum() > 0) {
+            venta.setMontoSeparacionAplicado(aplicado);
+            ventaRepository.save(venta);
         }
         return detalle(venta.getId());
     }
@@ -595,7 +617,7 @@ public class VentaService {
                 etiquetaLotes(lotesVenta),
                 venta.getIdEmpresa(), empresa != null ? empresa.getRazonSocial() : "",
                 nombresClientes(clientesVenta), documentosClientes(clientesVenta),
-                comisionDTO, pagos,
+                comisionDTO, pagos, venta.getMontoSeparacionAplicado(),
                 venta.getFechaRegistro());
     }
 

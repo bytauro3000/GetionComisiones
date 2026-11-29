@@ -2,6 +2,7 @@ package com.vendelote.service;
 
 import java.io.ByteArrayOutputStream;
 import java.math.BigDecimal;
+import java.math.RoundingMode;
 import java.text.DecimalFormat;
 import java.text.DecimalFormatSymbols;
 import java.time.format.DateTimeFormatter;
@@ -95,10 +96,10 @@ public class SeparacionPdfService {
             doc.add(new Paragraph(" ", small));
             doc.add(new Paragraph("LOTES SEPARADOS", bold));
 
-            PdfPTable t = new PdfPTable(new float[] { 2.2f, 1.1f, 0.9f, 1.1f, 1.2f, 1.1f, 1.1f, 0.8f });
+            PdfPTable t = new PdfPTable(new float[] { 1.9f, 0.9f, 0.8f, 1.0f, 1.1f, 1.0f, 1.0f, 0.6f, 1.0f });
             t.setWidthPercentage(100);
             t.setSpacingBefore(4);
-            String[] cols = { "Programa", "Mz / Lt", "Área m²", "Precio m²", "Total", "Inicial", "Saldo", "Letras" };
+            String[] cols = { "Programa", "Mz / Lt", "Área m²", "Precio m²", "Total", "Inicial", "Saldo", "Letras", "Cuota" };
             for (String c : cols) {
                 PdfPCell hc = new PdfPCell(new Paragraph(c, bold));
                 hc.setGrayFill(0.92f);
@@ -124,6 +125,11 @@ public class SeparacionPdfService {
                 t.addCell(celda(money(inicial), normal, false));
                 t.addCell(celda(money(saldo), normal, false));
                 t.addCell(celda(l.getNumCuotas() != null ? String.valueOf(l.getNumCuotas()) : "—", normal, false));
+                BigDecimal cuota = BigDecimal.ZERO;
+                if (l.getNumCuotas() != null && l.getNumCuotas() > 0 && saldo.signum() > 0) {
+                    cuota = saldo.divide(BigDecimal.valueOf(l.getNumCuotas()), 2, RoundingMode.HALF_UP);
+                }
+                t.addCell(celda(cuota.signum() > 0 ? money(cuota) : "—", normal, false));
             }
             t.addCell(celda("TOTAL", bold, true));
             t.addCell(celda("", normal, false));
@@ -132,6 +138,7 @@ public class SeparacionPdfService {
             t.addCell(celda(money(totalPrecio), bold, false));
             t.addCell(celda(money(totalInicial), bold, false));
             t.addCell(celda(money(totalSaldo), bold, false));
+            t.addCell(celda("", normal, false));
             t.addCell(celda("", normal, false));
             doc.add(t);
 

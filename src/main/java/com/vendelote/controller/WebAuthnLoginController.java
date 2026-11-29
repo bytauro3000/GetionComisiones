@@ -1,5 +1,7 @@
 package com.vendelote.controller;
 
+import java.util.Map;
+
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.CookieValue;
 import org.springframework.web.bind.annotation.PostMapping;
@@ -32,10 +34,13 @@ public class WebAuthnLoginController {
     private final WebAuthnRateLimiter rateLimiter;
 
     @PostMapping("/login/opciones")
-    public ResponseEntity<JsonNode> opcionesLogin(HttpServletRequest request,
-                                                  HttpServletResponse response) {
+    public ResponseEntity<JsonNode> opcionesLogin(
+            @RequestBody(required = false) Map<String, String> body,
+            HttpServletRequest request,
+            HttpServletResponse response) {
         exigirLimite("login-opciones:" + authSessionService.obtenerIpCliente(request), 20);
-        return ResponseEntity.ok(webAuthnService.iniciarLogin(response));
+        String username = body != null ? body.get("username") : null;
+        return ResponseEntity.ok(webAuthnService.iniciarLogin(response, username));
     }
 
     @PostMapping("/login/verificar")

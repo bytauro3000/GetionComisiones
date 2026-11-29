@@ -190,12 +190,18 @@ public class WebAuthnService {
 
 
     @Transactional
-    public JsonNode iniciarLogin(HttpServletResponse response) {
-        AssertionRequest request = relyingParty.startAssertion(
-                StartAssertionOptions.builder()
-                        .userVerification(UserVerificationRequirement.REQUIRED)
-                        .timeout(challengeTtlSeconds * 1000)
-                        .build());
+    public JsonNode iniciarLogin(HttpServletResponse response, String username) {
+        StartAssertionOptions.StartAssertionOptionsBuilder builder = StartAssertionOptions.builder()
+                .userVerification(UserVerificationRequirement.REQUIRED)
+                .timeout(challengeTtlSeconds * 1000);
+
+        // Si el usuario indicó su correo, se limita a sus credenciales: el
+        // navegador va directo a la huella sin mostrar el selector de passkey.
+        if (username != null && !username.isBlank()) {
+            builder.username(username.trim().toLowerCase(Locale.ROOT));
+        }
+
+        AssertionRequest request = relyingParty.startAssertion(builder.build());
 
         try {
             String requestJson = request.toJson();

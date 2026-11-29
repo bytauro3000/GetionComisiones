@@ -34,7 +34,7 @@ public class NotificacionJob {
     public void avisarSeparacionesPorVencer() {
         LocalDate hoy = LocalDate.now();
         int creadas = 0;
-        for (int dias : new int[] { 3, 1 }) {
+        for (int dias : new int[] { 3, 1, 0 }) {
             LocalDate fecha = hoy.plusDays(dias);
             List<Separacion> separaciones = separacionRepository
                     .findByEstadoAndAjenaFalseAndFechaVence(EstadoSeparacion.RESERVADA, fecha);
@@ -43,8 +43,9 @@ public class NotificacionJob {
                 String detalle = sep.getLotes().stream()
                         .map(l -> "Mz." + l.getManzana() + " Lt." + l.getNumero())
                         .collect(Collectors.joining(", "));
-                String mensaje = "La separación " + sep.getNumero() + " (" + detalle + ") vence en "
-                        + dias + " día(s) (" + fecha.format(FMT) + ").";
+                String cuando = dias == 0 ? "hoy" : "en " + dias + " día(s)";
+                String mensaje = "La separación " + sep.getNumero() + " (" + detalle + ") vence "
+                        + cuando + " (" + fecha.format(FMT) + ").";
                 notificacionService.crear(sep.getIdVendedor(),
                         "SEPARACION_POR_VENCER", "Separación por vencer", mensaje,
                         sep.getId(), clave);

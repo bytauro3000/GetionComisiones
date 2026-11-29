@@ -54,6 +54,7 @@ public class SeparacionService {
     private final LoteRepository loteRepository;
     private final EmpresaRepository empresaRepository;
     private final VentaLoteRepository ventaLoteRepository;
+    private final NotificacionService notificacionService;
 
     @Transactional(readOnly = true)
     public List<SeparacionDTO> listar() {
@@ -167,7 +168,32 @@ public class SeparacionService {
             loteRepository.save(lote);
         }
 
-        return toDTO(separacionRepository.save(separacion));
+        Separacion guardada = separacionRepository.save(separacion);
+        crearAvisoVencimiento(guardada);
+        return toDTO(guardada);
+    }
+
+    /** Genera el aviso inmediato en la campana si la reserva vence pronto (hoy/3/1). */
+    private void crearAvisoVencimiento(Separacion s) {
+        if (s.isAjena() || s.getFechaVence() == null) {
+            return;
+        }
+        long dias = java.time.temporal.ChronoUnit.DAYS.between(LocalDate.now(), s.getFechaVence());
+        if (dias < 0 || dias > 3) {
+            return;
+        }
+        String detalle = s.getLotes().stream()
+                .map(l -> "Mz." + l.getManzana() + " Lt." + l.getNumero())
+                .collect(java.util.stream.Collectors.joining(", "));
+        String cuando = dias == 0 ? "hoy" : "en " + dias + " día(s)";
+        String mensaje = "La separación " + s.getNumero() + " (" + detalle + ") vence "
+                + cuando + " (" + s.getFechaVence() + ").";
+        if (mensaje.length() > 300) {
+            mensaje = mensaje.substring(0, 297) + "...";
+        }
+        String clave = "SEP:" + dias + ":" + s.getId() + ":" + s.getFechaVence();
+        notificacionService.crear(s.getIdVendedor(), "SEPARACION_POR_VENCER",
+                "Separación por vencer", mensaje, s.getId(), clave);
     }
 
     @Transactional

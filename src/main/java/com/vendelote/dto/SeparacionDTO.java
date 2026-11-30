@@ -17,6 +17,8 @@ public record SeparacionDTO(
         BigDecimal monto,
         String nota,
         boolean ajena,
+        Integer idVendedorAsociado,
+        String vendedorNombre,
         String estado,
         Integer idVenta,
         String publicToken,

@@ -38,6 +38,9 @@ public class SeparacionCrearDTO {
 
     private boolean ajena;
 
+    /** Vendedor asociado (opcional). Null = vendedor jefe. */
+    private Integer idVendedorAsociado;
+
     @NotEmpty(message = "Agregue al menos un lote")
     @Valid
     private List<SeparacionLoteCrearDTO> lotes;

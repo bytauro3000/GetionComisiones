@@ -14,6 +14,7 @@ import org.springframework.transaction.annotation.Transactional;
 
 import com.vendelote.dto.SeparacionCrearDTO;
 import com.vendelote.dto.SeparacionDTO;
+import com.vendelote.dto.SeparacionEditarDTO;
 import com.vendelote.dto.SeparacionLoteCrearDTO;
 import com.vendelote.dto.SeparacionLoteDTO;
 import com.vendelote.entity.Empresa;
@@ -21,6 +22,7 @@ import com.vendelote.entity.Lote;
 import com.vendelote.entity.SecuenciaSeparacion;
 import com.vendelote.entity.Separacion;
 import com.vendelote.entity.SeparacionLote;
+import com.vendelote.entity.Usuario;
 import com.vendelote.enums.EstadoLote;
 import com.vendelote.enums.EstadoSeparacion;
 import com.vendelote.enums.EstadoVenta;
@@ -30,6 +32,7 @@ import com.vendelote.repository.LoteRepository;
 import com.vendelote.repository.SecuenciaSeparacionRepository;
 import com.vendelote.repository.SeparacionLoteRepository;
 import com.vendelote.repository.SeparacionRepository;
+import com.vendelote.repository.UsuarioRepository;
 import com.vendelote.repository.VentaLoteRepository;
 import com.vendelote.security.TenantContext;
 
@@ -54,14 +57,20 @@ public class SeparacionService {
     private final LoteRepository loteRepository;
     private final EmpresaRepository empresaRepository;
     private final VentaLoteRepository ventaLoteRepository;
+    private final UsuarioRepository usuarioRepository;
+    private final AsociadoService asociadoService;
     private final NotificacionService notificacionService;
 
     @Transactional(readOnly = true)
     public List<SeparacionDTO> listar() {
         Integer idV = TenantContext.idVendedorRequerido();
+        Integer idAsociado = TenantContext.esAsociado()
+                ? TenantContext.idUsuarioActual() : null;
         return separacionRepository
                 .findByIdVendedorAndEstadoOrderByFechaRegistroDesc(idV, EstadoSeparacion.RESERVADA)
-                .stream().map(this::toDTO).toList();
+                .stream()
+                .filter(s -> idAsociado == null || idAsociado.equals(s.getIdVendedorAsociado()))
+                .map(this::toDTO).toList();
     }
 
     @Transactional(readOnly = true)
@@ -72,8 +81,13 @@ public class SeparacionService {
     @Transactional(readOnly = true)
     public Separacion buscar(Integer id) {
         Integer idV = TenantContext.idVendedorRequerido();
-        return separacionRepository.findByIdAndIdVendedor(id, idV)
+        Separacion separacion = separacionRepository.findByIdAndIdVendedor(id, idV)
                 .orElseThrow(() -> new NegocioException("Separación no encontrada"));
+        if (TenantContext.esAsociado()
+                && !TenantContext.idUsuarioActual().equals(separacion.getIdVendedorAsociado())) {
+            throw new NegocioException("Separación no encontrada");
+        }
+        return separacion;
     }
 
     @Transactional(readOnly = true)
@@ -134,6 +148,8 @@ public class SeparacionService {
 
         Separacion separacion = new Separacion();
         separacion.setIdVendedor(idV);
+        separacion.setIdVendedorAsociado(
+                asociadoService.resolverAsociado(dto.getIdVendedorAsociado()));
         separacion.setNumero(siguienteNumero(idV));
         separacion.setFechaSeparacion(fechaSeparacion);
         separacion.setFechaVence(fechaVence);
@@ -205,6 +221,41 @@ public class SeparacionService {
         liberarLotesDe(separacion);
         separacion.setEstado(EstadoSeparacion.ANULADA);
         separacionRepository.save(separacion);
+    }
+
+    /** Edita la cabecera de una separación (vendedor, cliente, fechas, monto, nota). */
+    @Transactional
+    public SeparacionDTO editar(Integer id, SeparacionEditarDTO dto) {
+        if (!TenantContext.esVendedorJefe()) {
+            throw new NegocioException("Solo el vendedor jefe puede editar separaciones");
+        }
+        Separacion s = buscar(id);
+        if (s.getEstado() != EstadoSeparacion.RESERVADA) {
+            throw new NegocioException("Solo se editan separaciones vigentes");
+        }
+
+        LocalDate fechaSeparacion = dto.getFechaSeparacion() != null
+                ? dto.getFechaSeparacion() : s.getFechaSeparacion();
+        LocalDate fechaVence = dto.getFechaVence();
+        if (fechaVence.isBefore(fechaSeparacion)) {
+            throw new NegocioException("La fecha de vencimiento no puede ser anterior a la separación");
+        }
+        if (fechaVence.isAfter(fechaSeparacion.plusDays(31))) {
+            throw new NegocioException("La separación no puede superar un mes de vigencia");
+        }
+
+        s.setFechaSeparacion(fechaSeparacion);
+        s.setFechaVence(fechaVence);
+        s.setClienteNombres(limpiar(dto.getClienteNombres()));
+        s.setClienteDocumento(limpiar(dto.getClienteDocumento()));
+        s.setClienteTelefono(limpiar(dto.getClienteTelefono()));
+        s.setMonto(dto.getMonto() != null ? dto.getMonto() : BigDecimal.ZERO);
+        s.setNota(limpiar(dto.getNota()));
+        s.setAjena(dto.isAjena());
+        s.setIdVendedorAsociado(
+                asociadoService.resolverAsociado(dto.getIdVendedorAsociado()));
+
+        return toDTO(separacionRepository.save(s));
     }
 
     /** Libera un lote individual (página de Lotes). */
@@ -376,7 +427,21 @@ public class SeparacionService {
                 s.getId(), s.getNumero(), s.getFechaSeparacion(), s.getFechaVence(),
                 s.getClienteNombres(), s.getClienteDocumento(), s.getClienteTelefono(),
                 s.getMonto(), s.getNota(), s.isAjena(),
+                s.getIdVendedorAsociado(), nombreVendedor(s),
                 s.getEstado() != null ? s.getEstado().name() : null,
                 s.getIdVenta(), s.getPublicToken(), s.getFechaRegistro(), lotes);
+    }
+
+    /** Nombre del vendedor (asociado o jefe) al que pertenece la separación. */
+    private String nombreVendedor(Separacion s) {
+        Integer idUsuario = s.getIdVendedorAsociado() != null
+                ? s.getIdVendedorAsociado() : s.getIdVendedor();
+        return usuarioRepository.findById(idUsuario)
+                .map(this::nombreUsuario)
+                .orElse(null);
+    }
+
+    private String nombreUsuario(Usuario u) {
+        return (u.getNombres() + (u.getApellidos() != null ? " " + u.getApellidos() : "")).trim();
     }
 }

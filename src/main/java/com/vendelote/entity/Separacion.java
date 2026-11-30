@@ -54,6 +54,10 @@ public class Separacion implements TenantEntity {
     @Column(name = "id_vendedor", nullable = false)
     private Integer idVendedor;
 
+    /** Vendedor asociado al que se atribuye (null = vendedor jefe). */
+    @Column(name = "id_vendedor_asociado")
+    private Integer idVendedorAsociado;
+
     @Column(name = "numero", nullable = false, length = 20)
     private String numero;
 

@@ -10,12 +10,14 @@ import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 
 import com.vendelote.dto.SeparacionCrearDTO;
 import com.vendelote.dto.SeparacionDTO;
+import com.vendelote.dto.SeparacionEditarDTO;
 import com.vendelote.entity.Separacion;
 import com.vendelote.enums.AccionAuditoria;
 import com.vendelote.service.AuditoriaService;
@@ -51,6 +53,15 @@ public class SeparacionController {
         auditoriaService.registrar(AccionAuditoria.CREAR, "Separacion", creada.id(),
                 "Separación creada: " + creada.numero() + " | USD " + creada.monto());
         return ResponseEntity.status(HttpStatus.CREATED).body(creada);
+    }
+
+    @PutMapping("/{id}")
+    public ResponseEntity<SeparacionDTO> editar(@PathVariable Integer id,
+                                                @Valid @RequestBody SeparacionEditarDTO dto) {
+        SeparacionDTO actualizada = separacionService.editar(id, dto);
+        auditoriaService.registrar(AccionAuditoria.ACTUALIZAR, "Separacion", id,
+                "Separación editada: " + actualizada.numero());
+        return ResponseEntity.ok(actualizada);
     }
 
     @DeleteMapping("/{id}")

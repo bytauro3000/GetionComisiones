@@ -62,7 +62,16 @@ public class SecurityConfig {
                 ).hasAuthority("ROLE_ADMINISTRADOR")
                 // ── Vendedores asociados: solo el jefe de ese equipo ─────────────
                 .requestMatchers("/api/asociados/**").hasAuthority("ROLE_VENDEDOR")
-                // ── Recibos de separación: solo el jefe ──────────────────────────
+                // ── Recibos de separación ────────────────────────────────────────
+                // El vendedor socio puede ver/crear las suyas; editar y anular es solo del jefe.
+                .requestMatchers(
+                    org.springframework.http.HttpMethod.GET,
+                    "/api/separaciones/**"
+                ).hasAnyAuthority("ROLE_VENDEDOR", "ROLE_VENDEDOR_ASOCIADO", "ROLE_ADMINISTRADOR")
+                .requestMatchers(
+                    org.springframework.http.HttpMethod.POST,
+                    "/api/separaciones"
+                ).hasAnyAuthority("ROLE_VENDEDOR", "ROLE_VENDEDOR_ASOCIADO", "ROLE_ADMINISTRADOR")
                 .requestMatchers("/api/separaciones/**")
                     .hasAnyAuthority("ROLE_VENDEDOR", "ROLE_ADMINISTRADOR")
                 // Aprobar/rechazar/anular ventas: solo el jefe.

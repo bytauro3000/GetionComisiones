@@ -18,9 +18,9 @@ import com.vendelote.repository.ProyectoRepository;
 import lombok.RequiredArgsConstructor;
 
 /**
- * Lectura pública del plano. Solo expone manzana, número y estado de los lotes
- * de los programas VF/PV del vendedor dueño del token. No expone precios,
- * clientes, ventas ni identificadores internos.
+ * Lectura pública del plano. Expone manzana, número, estado y datos comerciales
+ * únicamente de lotes disponibles de los programas VF/PV del vendedor dueño del
+ * token. No expone clientes, ventas ni identificadores internos.
  */
 @Service
 @RequiredArgsConstructor
@@ -60,11 +60,16 @@ public class PlanoPublicoService {
         if (programa == null || lote.getEstado() == null) {
             return null;
         }
+        boolean disponible = lote.getEstado() == com.vendelote.enums.EstadoLote.DISPONIBLE;
         return new LotePublicoDTO(
                 programa,
                 lote.getManzana(),
                 lote.getNumero(),
-                lote.getEstado().name()
+                lote.getEstado().name(),
+                disponible ? lote.getAreaM2() : null,
+                disponible ? lote.getPrecio() : null,
+                disponible ? lote.getInicial() : null,
+                disponible ? lote.getNumCuotas() : null
         );
     }
 

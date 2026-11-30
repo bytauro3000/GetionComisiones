@@ -1,10 +1,15 @@
 package com.vendelote.dto;
 
-/** Estado público de un lote: sin precios, clientes ni datos internos. */
+import java.math.BigDecimal;
+
 public record LotePublicoDTO(
         String programa,
         String manzana,
         String numero,
-        String estado
+        String estado,
+        BigDecimal areaM2,
+        BigDecimal precio,
+        BigDecimal inicial,
+        Integer numCuotas
 ) {
 }

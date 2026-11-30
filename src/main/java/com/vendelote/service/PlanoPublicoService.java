@@ -63,6 +63,7 @@ public class PlanoPublicoService {
         boolean disponible = lote.getEstado() == com.vendelote.enums.EstadoLote.DISPONIBLE;
         return new LotePublicoDTO(
                 programa,
+                lote.getProyecto(),
                 lote.getManzana(),
                 lote.getNumero(),
                 lote.getEstado().name(),

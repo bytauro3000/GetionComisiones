@@ -4,6 +4,7 @@ import java.math.BigDecimal;
 
 public record LotePublicoDTO(
         String programa,
+        String programaNombre,
         String manzana,
         String numero,
         String estado,

@@ -25,7 +25,9 @@ import com.vendelote.entity.SeparacionLote;
 import com.vendelote.entity.Usuario;
 import com.vendelote.enums.EstadoLote;
 import com.vendelote.enums.EstadoSeparacion;
+import com.vendelote.enums.EstadoUsuario;
 import com.vendelote.enums.EstadoVenta;
+import com.vendelote.enums.RolUsuario;
 import com.vendelote.exception.NegocioException;
 import com.vendelote.repository.EmpresaRepository;
 import com.vendelote.repository.LoteRepository;
@@ -58,7 +60,6 @@ public class SeparacionService {
     private final EmpresaRepository empresaRepository;
     private final VentaLoteRepository ventaLoteRepository;
     private final UsuarioRepository usuarioRepository;
-    private final AsociadoService asociadoService;
     private final NotificacionService notificacionService;
 
     @Transactional(readOnly = true)
@@ -148,8 +149,7 @@ public class SeparacionService {
 
         Separacion separacion = new Separacion();
         separacion.setIdVendedor(idV);
-        separacion.setIdVendedorAsociado(
-                asociadoService.resolverAsociado(dto.getIdVendedorAsociado()));
+        separacion.setIdVendedorAsociado(resolverVendedor(dto.getIdVendedorAsociado()));
         separacion.setNumero(siguienteNumero(idV));
         separacion.setFechaSeparacion(fechaSeparacion);
         separacion.setFechaVence(fechaVence);
@@ -157,6 +157,8 @@ public class SeparacionService {
         separacion.setClienteDocumento(limpiar(dto.getClienteDocumento()));
         separacion.setClienteTelefono(limpiar(dto.getClienteTelefono()));
         separacion.setMonto(dto.getMonto() != null ? dto.getMonto() : BigDecimal.ZERO);
+        separacion.setPlazoDias(plazoDias(fechaSeparacion, fechaVence, dto.getPlazoDias()));
+        separacion.setMoneda(moneda(dto.getMoneda()));
         separacion.setNota(limpiar(dto.getNota()));
         separacion.setAjena(dto.isAjena());
         separacion.setEstado(EstadoSeparacion.RESERVADA);
@@ -250,10 +252,11 @@ public class SeparacionService {
         s.setClienteDocumento(limpiar(dto.getClienteDocumento()));
         s.setClienteTelefono(limpiar(dto.getClienteTelefono()));
         s.setMonto(dto.getMonto() != null ? dto.getMonto() : BigDecimal.ZERO);
+        s.setPlazoDias(plazoDias(fechaSeparacion, fechaVence, dto.getPlazoDias()));
+        s.setMoneda(moneda(dto.getMoneda()));
         s.setNota(limpiar(dto.getNota()));
         s.setAjena(dto.isAjena());
-        s.setIdVendedorAsociado(
-                asociadoService.resolverAsociado(dto.getIdVendedorAsociado()));
+        s.setIdVendedorAsociado(resolverVendedor(dto.getIdVendedorAsociado()));
 
         return toDTO(separacionRepository.save(s));
     }
@@ -426,22 +429,72 @@ public class SeparacionService {
         return new SeparacionDTO(
                 s.getId(), s.getNumero(), s.getFechaSeparacion(), s.getFechaVence(),
                 s.getClienteNombres(), s.getClienteDocumento(), s.getClienteTelefono(),
-                s.getMonto(), s.getNota(), s.isAjena(),
+                s.getMonto(), s.getPlazoDias(), s.getMoneda(), s.getNota(), s.isAjena(),
                 s.getIdVendedorAsociado(), nombreVendedor(s),
                 s.getEstado() != null ? s.getEstado().name() : null,
                 s.getIdVenta(), s.getPublicToken(), s.getFechaRegistro(), lotes);
     }
 
-    /** Nombre del vendedor (asociado o jefe) al que pertenece la separación. */
+    /**
+     * Resuelve el responsable de la separación:
+     * - null = "Otro vendedor" (no identificado)
+     * - id del jefe = "Yo (jefe)"
+     * - id de un asociado = ese vendedor
+     */
+    private Integer resolverVendedor(Integer solicitado) {
+        if (TenantContext.esAsociado()) {
+            return TenantContext.idUsuarioActual();
+        }
+        if (solicitado == null) {
+            return null;
+        }
+        Integer idJefe = TenantContext.idVendedorRequerido();
+        if (solicitado.equals(idJefe)) {
+            return idJefe;
+        }
+        Usuario asociado = usuarioRepository.findByIdAndIdVendedorJefe(solicitado, idJefe)
+                .filter(u -> u.getRol() == RolUsuario.VENDEDOR_ASOCIADO)
+                .orElseThrow(() -> new NegocioException("Vendedor no encontrado"));
+        if (asociado.getEstado() != EstadoUsuario.activo) {
+            throw new NegocioException("El vendedor asociado está inactivo");
+        }
+        return asociado.getId();
+    }
+
     private String nombreVendedor(Separacion s) {
-        Integer idUsuario = s.getIdVendedorAsociado() != null
-                ? s.getIdVendedorAsociado() : s.getIdVendedor();
-        return usuarioRepository.findById(idUsuario)
-                .map(this::nombreUsuario)
-                .orElse(null);
+        Integer id = s.getIdVendedorAsociado();
+        if (id == null) {
+            return null;
+        }
+        if (id.equals(s.getIdVendedor())) {
+            return "Yo (jefe)";
+        }
+        return usuarioRepository.findById(id).map(this::nombreUsuario).orElse(null);
     }
 
     private String nombreUsuario(Usuario u) {
         return (u.getNombres() + (u.getApellidos() != null ? " " + u.getApellidos() : "")).trim();
+    }
+
+    private Integer plazoDias(LocalDate desde, LocalDate hasta, Integer solicitado) {
+        if (solicitado != null && solicitado > 0) {
+            return solicitado;
+        }
+        if (desde != null && hasta != null) {
+            long dias = java.time.temporal.ChronoUnit.DAYS.between(desde, hasta);
+            return dias >= 0 ? (int) dias : null;
+        }
+        return null;
+    }
+
+    private String moneda(String valor) {
+        if (valor == null || valor.isBlank()) {
+            return "USD";
+        }
+        String m = valor.trim().toUpperCase(Locale.ROOT);
+        if (!m.equals("USD") && !m.equals("PEN")) {
+            throw new NegocioException("Moneda no válida: use USD o PEN");
+        }
+        return m;
     }
 }

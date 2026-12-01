@@ -121,13 +121,15 @@ public class ProformaPdfService {
 
             // ── Tabla de lotes agrupada por empresa/programa ────────────────
             Map<String, List<ProformaDetalle>> grupos = agrupar(p.getDetalles());
-            PdfPTable tabla = new PdfPTable(new float[] { 1f, 0.3f, 0.4f, 0.4f });
+            PdfPTable tabla = new PdfPTable(new float[] { 1f, 0.28f, 0.38f, 0.38f, 0.4f });
             tabla.setWidthPercentage(100);
+            BigDecimal tipoCambio = p.getTipoCambio();
 
             cabecera(tabla, "Lote", Element.ALIGN_LEFT, bold);
             cabecera(tabla, "Área (m²)", Element.ALIGN_RIGHT, bold);
             cabecera(tabla, "Inicial USD", Element.ALIGN_RIGHT, bold);
             cabecera(tabla, "Precio USD", Element.ALIGN_RIGHT, bold);
+            cabecera(tabla, "Precio S/", Element.ALIGN_RIGHT, bold);
 
             BigDecimal total = BigDecimal.ZERO;
             BigDecimal inicialTotal = BigDecimal.ZERO;
@@ -135,7 +137,7 @@ public class ProformaPdfService {
 
             for (Map.Entry<String, List<ProformaDetalle>> g : grupos.entrySet()) {
                 PdfPCell grupo = new PdfPCell(new Phrase(g.getKey(), bold));
-                grupo.setColspan(4);
+                grupo.setColspan(5);
                 grupo.setPadding(4);
                 tabla.addCell(grupo);
 
@@ -148,8 +150,12 @@ public class ProformaPdfService {
                             Element.ALIGN_RIGHT, normal));
                     tabla.addCell(celda(money(inicial), Element.ALIGN_RIGHT, normal));
                     tabla.addCell(celda(money(d.getPrecioUnitario()), Element.ALIGN_RIGHT, normal));
-                    subtotal = subtotal.add(d.getPrecioUnitario() != null
-                            ? d.getPrecioUnitario() : BigDecimal.ZERO);
+                    BigDecimal precioUnitario = d.getPrecioUnitario() != null
+                            ? d.getPrecioUnitario() : BigDecimal.ZERO;
+                    tabla.addCell(celda(tipoCambio != null
+                            ? "S/ " + money(precioUnitario.multiply(tipoCambio)) : "—",
+                            Element.ALIGN_RIGHT, normal));
+                    subtotal = subtotal.add(precioUnitario);
                     inicialTotal = inicialTotal.add(inicial);
                     if (d.getNumCuotas() != null) {
                         cuotasMax = Math.max(cuotasMax, d.getNumCuotas());
@@ -157,7 +163,7 @@ public class ProformaPdfService {
                 }
                 PdfPCell sub = new PdfPCell(new Phrase("Subtotal " + nombreCorto(g.getKey()) + ": "
                         + money(subtotal), small));
-                sub.setColspan(4);
+                sub.setColspan(5);
                 sub.setHorizontalAlignment(Element.ALIGN_RIGHT);
                 sub.setPadding(4);
                 tabla.addCell(sub);
@@ -165,7 +171,7 @@ public class ProformaPdfService {
             }
 
             PdfPCell totalCell = new PdfPCell(new Phrase("TOTAL USD: " + money(total), h2));
-            totalCell.setColspan(4);
+            totalCell.setColspan(5);
             totalCell.setHorizontalAlignment(Element.ALIGN_RIGHT);
             totalCell.setPadding(6);
             tabla.addCell(totalCell);
@@ -186,6 +192,20 @@ public class ProformaPdfService {
             if (cuotasMax > 0) {
                 doc.add(new Paragraph("N° de cuotas: " + cuotasMax
                         + "   ·   Cuota aprox. USD: " + money(cuota), normal));
+            }
+
+            if (tipoCambio != null) {
+                doc.add(new Paragraph(" "));
+                doc.add(new Paragraph("EQUIVALENTE EN SOLES (TC compra: S/ "
+                        + MONEY.format(tipoCambio) + " por US$)", bold));
+                doc.add(new Paragraph("Total: S/ " + money(total.multiply(tipoCambio)), normal));
+                doc.add(new Paragraph("Inicial: S/ "
+                        + money(inicialTotal.multiply(tipoCambio)), normal));
+                doc.add(new Paragraph("Saldo: S/ " + money(saldo.multiply(tipoCambio)), normal));
+                if (cuotasMax > 0) {
+                    doc.add(new Paragraph("Cuota aprox.: S/ "
+                            + money(cuota.multiply(tipoCambio)), normal));
+                }
             }
             doc.add(new Paragraph(" "));
 

@@ -33,6 +33,13 @@ public class SeparacionCrearDTO {
     @PositiveOrZero(message = "El monto no puede ser negativo")
     private BigDecimal monto;
 
+    /** Plazo en días (si no se envía, se calcula de las fechas). */
+    private Integer plazoDias;
+
+    /** Moneda del monto: USD | PEN. Por defecto USD. */
+    @Size(max = 3)
+    private String moneda;
+
     @Size(max = 300)
     private String nota;
 

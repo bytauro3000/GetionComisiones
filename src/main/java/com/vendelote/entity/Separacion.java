@@ -79,6 +79,14 @@ public class Separacion implements TenantEntity {
     @Column(name = "monto", nullable = false, precision = 10, scale = 2)
     private BigDecimal monto;
 
+    /** Plazo pactado en días (15, 30 o personalizado). */
+    @Column(name = "plazo_dias")
+    private Integer plazoDias;
+
+    /** Moneda del monto de separación: USD | PEN. */
+    @Column(name = "moneda", nullable = false, length = 3)
+    private String moneda = "USD";
+
     @Column(name = "nota", length = 300)
     private String nota;
 

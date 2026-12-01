@@ -15,6 +15,8 @@ public record SeparacionDTO(
         String clienteDocumento,
         String clienteTelefono,
         BigDecimal monto,
+        Integer plazoDias,
+        String moneda,
         String nota,
         boolean ajena,
         Integer idVendedorAsociado,

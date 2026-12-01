@@ -55,6 +55,7 @@ public class ProformaService {
     private final ClienteService clienteService;
     private final EmpresaService empresaService;
     private final AsociadoService asociadoService;
+    private final TipoCambioService tipoCambioService;
 
     @Transactional(readOnly = true)
     public List<Proforma> listar() {
@@ -111,6 +112,7 @@ public class ProformaService {
         proforma.setIdEmpresa(dto.getIdEmpresa());
         proforma.setIdCliente(cliente != null ? cliente.getId() : null);
         proforma.setPublicToken(UUID.randomUUID().toString());
+        proforma.setTipoCambio(resolverTipoCambio(dto.getTipoCambio()));
         proforma.setObservaciones(limpiar(dto.getObservaciones()));
         aplicarDetalles(proforma, dto, idV); // valida lotes ANTES de consumir correlativo
         proforma.setNumero(siguienteNumero(idV, LocalDate.now().getYear()));
@@ -138,9 +140,21 @@ public class ProformaService {
             proforma.setIdVendedorAsociado(
                     asociadoService.resolverAsociado(dto.getIdVendedorAsociado()));
         }
+        proforma.setTipoCambio(resolverTipoCambio(dto.getTipoCambio()));
         proforma.setObservaciones(limpiar(dto.getObservaciones()));
         aplicarDetalles(proforma, dto, idV); // orphanRemoval: reemplaza los detalles
         return proformaRepository.save(proforma);
+    }
+
+    private BigDecimal resolverTipoCambio(BigDecimal solicitado) {
+        if (solicitado != null && solicitado.signum() > 0) {
+            return solicitado;
+        }
+        try {
+            return tipoCambioService.obtenerCompra();
+        } catch (Exception e) {
+            return null;
+        }
     }
 
     @Transactional

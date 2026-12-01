@@ -74,6 +74,10 @@ public class Proforma implements TenantEntity {
     @Column(name = "total", precision = 14, scale = 2)
     private BigDecimal total = BigDecimal.ZERO;
 
+    /** Tipo de cambio (S/ por US$) usado para mostrar el equivalente en soles. */
+    @Column(name = "tipo_cambio", precision = 10, scale = 4)
+    private BigDecimal tipoCambio;
+
     @Enumerated(EnumType.STRING)
     @Column(name = "estado", nullable = false, length = 20)
     private EstadoProforma estado = EstadoProforma.EMITIDA;

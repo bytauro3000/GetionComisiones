@@ -20,6 +20,9 @@ public class ProformaDTO {
     /** Cliente/prospecto (opcional). Null = proforma sin datos del cliente. */
     private Integer idCliente;
 
+    /** Tipo de cambio (S/ por US$) para el equivalente en soles. Si es null se toma el del BCRP. */
+    private BigDecimal tipoCambio;
+
     /** Asociado que emite/atiende la proforma (opcional; null = jefe). */
     private Integer idVendedorAsociado;
 

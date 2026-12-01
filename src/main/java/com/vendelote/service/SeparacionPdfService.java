@@ -76,6 +76,9 @@ public class SeparacionPdfService {
             der.addElement(new Paragraph(sep.getNumero(), h1));
             der.addElement(new Paragraph("Fecha: " + sep.getFechaSeparacion().format(FECHA), normal));
             der.addElement(new Paragraph("Vence: " + sep.getFechaVence().format(FECHA), normal));
+            if (sep.getPlazoDias() != null) {
+                der.addElement(new Paragraph("Plazo: " + sep.getPlazoDias() + " día(s)", normal));
+            }
             head.addCell(der);
             doc.add(head);
 
@@ -90,11 +93,12 @@ public class SeparacionPdfService {
             cliente.addCell(celda("Cliente: " + nvl(sep.getClienteNombres()), normal, false));
             cliente.addCell(celda("Documento: " + nvl(sep.getClienteDocumento()), normal, false));
             cliente.addCell(celda("Celular: " + nvl(sep.getClienteTelefono()), normal, false));
-            cliente.addCell(celda("Monto de separación: USD " + money(sep.getMonto()), bold, false));
+            cliente.addCell(celda("Monto de separación: "
+                    + simbolo(sep.getMoneda()) + " " + money(sep.getMonto()), bold, false));
             doc.add(cliente);
 
             doc.add(new Paragraph(" ", small));
-            doc.add(new Paragraph("LOTES SEPARADOS", bold));
+            doc.add(new Paragraph("LOTES SEPARADOS (USD)", bold));
 
             PdfPTable t = new PdfPTable(new float[] { 1.9f, 0.9f, 0.8f, 1.0f, 1.1f, 1.0f, 1.0f, 0.6f, 1.0f });
             t.setWidthPercentage(100);
@@ -180,5 +184,9 @@ public class SeparacionPdfService {
 
     private String money(BigDecimal v) {
         return v == null ? "0.00" : MONEY.format(v);
+    }
+
+    private String simbolo(String moneda) {
+        return "PEN".equalsIgnoreCase(moneda) ? "S/" : "USD";
     }
 }

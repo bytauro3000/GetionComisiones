@@ -55,6 +55,14 @@ public class ProformaPdfService {
     private static final DateTimeFormatter FECHA = DateTimeFormatter.ofPattern("dd/MM/yyyy");
     private static final Pattern LOTE_PATTERN =
             Pattern.compile("Mz\\.?\\s*([^·]+?)\\s*·\\s*N[°º]?\\s*(\\S+)");
+    private static final Color NAVY = new Color(11, 59, 130);
+    private static final Color LIME = new Color(120, 190, 32);
+    private static final Color SURFACE = new Color(248, 250, 252);
+    private static final Color SURFACE_BLUE = new Color(239, 246, 255);
+    private static final Color BORDER = new Color(226, 232, 240);
+    private static final Color BORDER_STRONG = new Color(203, 213, 225);
+    private static final Color TEXT = new Color(30, 41, 59);
+    private static final Color MUTED = new Color(100, 116, 139);
     private static final DecimalFormat MONEY;
 
     static {
@@ -86,60 +94,78 @@ public class ProformaPdfService {
             doc.open();
 
             BigDecimal tipoCambio = p.getTipoCambio();
-            Font h2 = FontFactory.getFont(FontFactory.HELVETICA_BOLD, 12);
-            Font bold = FontFactory.getFont(FontFactory.HELVETICA_BOLD, 9);
-            Font normal = FontFactory.getFont(FontFactory.HELVETICA, 9);
-            Font small = FontFactory.getFont(FontFactory.HELVETICA, 8);
-            Font header = FontFactory.getFont(FontFactory.HELVETICA_BOLD, 10);
-            Font loteFont = FontFactory.getFont(FontFactory.HELVETICA_BOLD, 8);
-            Font money = FontFactory.getFont(FontFactory.HELVETICA_BOLD, 10);
-            Font tiny = FontFactory.getFont(FontFactory.HELVETICA, 7);
+            Font h2 = FontFactory.getFont(FontFactory.HELVETICA_BOLD, 12, Font.NORMAL, NAVY);
+            Font bold = FontFactory.getFont(FontFactory.HELVETICA_BOLD, 9, Font.NORMAL, TEXT);
+            Font normal = FontFactory.getFont(FontFactory.HELVETICA, 9, Font.NORMAL, TEXT);
+            Font small = FontFactory.getFont(FontFactory.HELVETICA, 8, Font.NORMAL, MUTED);
+            Font header = FontFactory.getFont(FontFactory.HELVETICA_BOLD, 10, Font.NORMAL, Color.WHITE);
+            Font loteFont = FontFactory.getFont(FontFactory.HELVETICA_BOLD, 8, Font.NORMAL, NAVY);
+            Font money = FontFactory.getFont(FontFactory.HELVETICA_BOLD, 10, Font.NORMAL, NAVY);
+            Font tiny = FontFactory.getFont(FontFactory.HELVETICA, 7, Font.NORMAL, MUTED);
+            Font cardLabel = FontFactory.getFont(FontFactory.HELVETICA_BOLD, 8, Font.NORMAL, NAVY);
+            Font cardName = FontFactory.getFont(FontFactory.HELVETICA_BOLD, 12, Font.NORMAL, NAVY);
+            Font projectFont = FontFactory.getFont(FontFactory.HELVETICA_BOLD, 9.5f, Font.NORMAL, NAVY);
+            Font legalFont = FontFactory.getFont(FontFactory.HELVETICA, 8.5f, Font.NORMAL, MUTED);
 
-            PdfPTable head = new PdfPTable(new float[] { 1.4f, 1f });
-            head.setWidthPercentage(100);
-
-            PdfPCell izq = new PdfPCell();
-            izq.setBorder(0);
-            izq.addElement(new Paragraph("ASESOR / VENDEDOR", small));
-            izq.addElement(new Paragraph(nombreVendedor(vendedor), h2));
-            izq.addElement(new Paragraph(datosVendedor(vendedor), small));
-            head.addCell(izq);
-
-            PdfPCell der = new PdfPCell();
-            der.setBorder(0);
-            der.setHorizontalAlignment(Element.ALIGN_RIGHT);
-            Paragraph numero = new Paragraph(p.getNumero() != null ? p.getNumero() : "", bold);
+            PdfPTable meta = new PdfPTable(1);
+            meta.setWidthPercentage(100);
+            PdfPCell metaCell = new PdfPCell();
+            metaCell.setBorder(0);
+            metaCell.setHorizontalAlignment(Element.ALIGN_RIGHT);
+            Paragraph numero = new Paragraph(p.getNumero() != null ? p.getNumero() : "", h2);
             numero.setAlignment(Element.ALIGN_RIGHT);
-            der.addElement(numero);
+            metaCell.addElement(numero);
             Paragraph fecha = new Paragraph(
                     "Fecha: " + (p.getFecha() != null ? p.getFecha().format(FECHA) : "—"), small);
             fecha.setAlignment(Element.ALIGN_RIGHT);
-            der.addElement(fecha);
+            metaCell.addElement(fecha);
             Paragraph estado = new Paragraph("Estado: " + p.getEstado(), small);
             estado.setAlignment(Element.ALIGN_RIGHT);
-            der.addElement(estado);
+            metaCell.addElement(estado);
             Paragraph tc = new Paragraph("Tipo de cambio: "
                     + (tipoCambio != null ? "S/ " + MONEY.format(tipoCambio) : "—"), small);
             tc.setAlignment(Element.ALIGN_RIGHT);
-            der.addElement(tc);
-            head.addCell(der);
+            metaCell.addElement(tc);
+            meta.addCell(metaCell);
+            doc.add(meta);
+            doc.add(new Paragraph(" ", small));
 
-            doc.add(head);
-            doc.add(new Paragraph(" "));
-
-            // ── Datos del cliente ────────────────────────────────────────────
-            doc.add(new Paragraph("DATOS DEL CLIENTE", bold));
-            doc.add(new Paragraph(
-                    "Cliente: " + nombreCliente(cliente), normal));
-            doc.add(new Paragraph(
+            PdfPTable info = new PdfPTable(new float[] { 1f, 0.06f, 1f });
+            info.setWidthPercentage(100);
+            PdfPCell asesor = new PdfPCell();
+            asesor.setBorder(0);
+            asesor.setPadding(10);
+            asesor.setVerticalAlignment(Element.ALIGN_TOP);
+            asesor.addElement(new Paragraph("ASESOR / VENDEDOR", cardLabel));
+            asesor.addElement(new Paragraph(nombreVendedor(vendedor), cardName));
+            asesor.addElement(new Paragraph(datosVendedor(vendedor), small));
+            info.addCell(asesor);
+            PdfPCell espacio = new PdfPCell();
+            espacio.setBorder(0);
+            info.addCell(espacio);
+            PdfPCell clienteCell = new PdfPCell();
+            clienteCell.setBorder(0);
+            clienteCell.setPadding(10);
+            clienteCell.setVerticalAlignment(Element.ALIGN_TOP);
+            clienteCell.addElement(new Paragraph("DATOS DEL CLIENTE", cardLabel));
+            clienteCell.addElement(new Paragraph(nombreCliente(cliente), cardName));
+            clienteCell.addElement(new Paragraph(
                     "Documento: " + (cliente != null && cliente.getNumDocumento() != null
-                            ? cliente.getNumDocumento() : "—")
-                            + "     Teléfono: " + (cliente != null && cliente.getTelefono() != null
-                            ? cliente.getTelefono() : "—"), normal));
+                            ? cliente.getNumDocumento() : "—"), small));
+            clienteCell.addElement(new Paragraph(
+                    "Teléfono: " + (cliente != null && cliente.getTelefono() != null
+                            ? cliente.getTelefono() : "—"), small));
             if (cliente != null && cliente.getCorreo() != null) {
-                doc.add(new Paragraph("Correo: " + cliente.getCorreo(), normal));
+                clienteCell.addElement(new Paragraph("Correo: " + cliente.getCorreo(), small));
             }
-            doc.add(new Paragraph(" "));
+            info.addCell(clienteCell);
+
+            float infoY = writer.getVerticalPosition(true);
+            float infoAlto = info.getTotalHeight();
+            dibujarTarjetasInfo(writer, doc, infoY, infoAlto);
+            doc.add(info);
+            dibujarBordeTarjetasInfo(writer, doc, infoY, infoAlto);
+            doc.add(new Paragraph(" ", small));
 
             // ── Tabla de lotes agrupada por empresa/programa ────────────────
             Map<String, List<ProformaDetalle>> grupos = agrupar(p.getDetalles());
@@ -147,10 +173,13 @@ public class ProformaPdfService {
             tabla.setWidthPercentage(100);
 
             for (Map.Entry<String, List<ProformaDetalle>> g : grupos.entrySet()) {
-                PdfPCell grupo = new PdfPCell(new Phrase(g.getKey(), bold));
+                PdfPCell grupo = new PdfPCell(new Phrase(g.getKey(), projectFont));
                 grupo.setColspan(6);
-                grupo.setPadding(5);
-                grupo.setBorder(PdfPCell.BOX);
+                grupo.setPadding(8);
+                grupo.setBackgroundColor(SURFACE_BLUE);
+                grupo.setBorder(PdfPCell.LEFT);
+                grupo.setBorderColor(LIME);
+                grupo.setBorderWidth(3f);
                 grupo.setVerticalAlignment(Element.ALIGN_MIDDLE);
                 tabla.addCell(grupo);
 
@@ -172,12 +201,11 @@ public class ProformaPdfService {
                             : BigDecimal.ZERO;
 
                     tabla.addCell(celda(loteTexto(d), Element.ALIGN_CENTER, loteFont));
-                    tabla.addCell(celda(d.getAreaM2() != null ? MONEY.format(d.getAreaM2()) : "—",
+                    tabla.addCell(celda(d.getAreaM2() != null ? MONEY.format(d.getAreaM2()) + " m²" : "—",
                             Element.ALIGN_CENTER, normal));
                     tabla.addCell(celdaMonto(precio, tipoCambio, money, tiny));
                     tabla.addCell(celdaMonto(inicial, tipoCambio, money, tiny));
-                    tabla.addCell(celda(cuotas > 0 ? String.valueOf(cuotas) : "—",
-                            Element.ALIGN_CENTER, normal));
+                    tabla.addCell(celdaLetras(cuotas, money, tiny));
                     tabla.addCell(celdaMonto(cuota, tipoCambio, money, tiny));
                 }
             }
@@ -188,7 +216,13 @@ public class ProformaPdfService {
             doc.add(tabla);
             float bordeY = writer.getVerticalPosition(true) + tablaAlto;
             dibujarBordeTabla(writer, doc, bordeY, tablaAlto);
-            doc.add(new Paragraph(" "));
+            Paragraph legal = new Paragraph(
+                    "Tipo de cambio referencial: "
+                            + (tipoCambio != null ? "S/ " + MONEY.format(tipoCambio) : "—")
+                            + " por US$. Precios y disponibilidad sujetos a variación sin previo aviso.",
+                    legalFont);
+            legal.setSpacingBefore(8);
+            doc.add(legal);
 
             if (p.getObservaciones() != null && !p.getObservaciones().isBlank()) {
                 doc.add(new Paragraph("OBSERVACIONES", bold));
@@ -200,6 +234,47 @@ public class ProformaPdfService {
         } catch (Exception e) {
             throw new NegocioException("No se pudo generar el PDF de la proforma");
         }
+    }
+
+    private void dibujarTarjetasInfo(PdfWriter writer, Document doc,
+                                     float y, float height) {
+        if (height <= 0) {
+            return;
+        }
+        float width = doc.getPageSize().getWidth() - doc.leftMargin() - doc.rightMargin();
+        float gap = width * 0.06f / 2.06f;
+        float cardWidth = (width - gap) / 2;
+        float x1 = doc.leftMargin();
+        float x2 = x1 + cardWidth + gap;
+        PdfContentByte cb = writer.getDirectContentUnder();
+        cb.saveState();
+        cb.setColorFill(SURFACE);
+        cb.roundRectangle(x1, y - height, cardWidth, height, 8f);
+        cb.fill();
+        cb.roundRectangle(x2, y - height, cardWidth, height, 8f);
+        cb.fill();
+        cb.restoreState();
+    }
+
+    private void dibujarBordeTarjetasInfo(PdfWriter writer, Document doc,
+                                         float y, float height) {
+        if (height <= 0) {
+            return;
+        }
+        float width = doc.getPageSize().getWidth() - doc.leftMargin() - doc.rightMargin();
+        float gap = width * 0.06f / 2.06f;
+        float cardWidth = (width - gap) / 2;
+        float x1 = doc.leftMargin();
+        float x2 = x1 + cardWidth + gap;
+        PdfContentByte cb = writer.getDirectContent();
+        cb.saveState();
+        cb.setColorStroke(BORDER);
+        cb.setLineWidth(0.8f);
+        cb.roundRectangle(x1, y - height, cardWidth, height, 8f);
+        cb.stroke();
+        cb.roundRectangle(x2, y - height, cardWidth, height, 8f);
+        cb.stroke();
+        cb.restoreState();
     }
 
     private void dibujarFondoTabla(PdfWriter writer, Document doc,
@@ -226,8 +301,8 @@ public class ProformaPdfService {
         float width = doc.getPageSize().getWidth() - doc.leftMargin() - doc.rightMargin();
         PdfContentByte cb = writer.getDirectContent();
         cb.saveState();
-        cb.setColorStroke(new Color(71, 85, 105));
-        cb.setLineWidth(0.5f);
+        cb.setColorStroke(BORDER_STRONG);
+        cb.setLineWidth(0.8f);
         cb.roundRectangle(x, y - height, width, height, 9f);
         cb.stroke();
         cb.restoreState();
@@ -293,6 +368,8 @@ public class ProformaPdfService {
         BigDecimal monto = valor != null ? valor : BigDecimal.ZERO;
         PdfPCell c = new PdfPCell();
         c.setBorder(PdfPCell.BOX);
+        c.setBorderColor(BORDER);
+        c.setBorderWidth(0.5f);
         c.setPadding(4);
         c.setVerticalAlignment(Element.ALIGN_MIDDLE);
         Paragraph usd = new Paragraph("$ " + money(monto), normal);
@@ -318,11 +395,29 @@ public class ProformaPdfService {
         return descripcion;
     }
 
+    private PdfPCell celdaLetras(int cuotas, Font valueFont, Font small) {
+        PdfPCell c = new PdfPCell();
+        c.setBorder(PdfPCell.BOX);
+        c.setBorderColor(BORDER);
+        c.setBorderWidth(0.5f);
+        c.setPadding(4);
+        c.setVerticalAlignment(Element.ALIGN_MIDDLE);
+        Paragraph valor = new Paragraph(cuotas > 0 ? String.valueOf(cuotas) : "—", valueFont);
+        valor.setAlignment(Element.ALIGN_CENTER);
+        c.addElement(valor);
+        Paragraph etiqueta = new Paragraph("letras", small);
+        etiqueta.setAlignment(Element.ALIGN_CENTER);
+        c.addElement(etiqueta);
+        return c;
+    }
+
     private PdfPCell celda(String texto, int align, Font font) {
         PdfPCell c = new PdfPCell(new Phrase(texto, font));
         c.setHorizontalAlignment(align);
         c.setVerticalAlignment(Element.ALIGN_MIDDLE);
         c.setBorder(PdfPCell.BOX);
+        c.setBorderColor(BORDER);
+        c.setBorderWidth(0.5f);
         c.setPadding(4);
         return c;
     }
@@ -332,6 +427,9 @@ public class ProformaPdfService {
         c.setHorizontalAlignment(align);
         c.setVerticalAlignment(Element.ALIGN_MIDDLE);
         c.setBorder(PdfPCell.BOX);
+        c.setBackgroundColor(NAVY);
+        c.setBorderColor(BORDER);
+        c.setBorderWidth(0.5f);
         c.setPadding(5);
         t.addCell(c);
     }

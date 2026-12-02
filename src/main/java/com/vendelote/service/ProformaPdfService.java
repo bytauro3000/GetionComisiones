@@ -129,7 +129,7 @@ public class ProformaPdfService {
             PdfPCell clienteCell = new PdfPCell();
             clienteCell.setBorder(0);
             clienteCell.setPadding(8);
-            clienteCell.setVerticalAlignment(Element.ALIGN_TOP);
+            clienteCell.setVerticalAlignment(Element.ALIGN_BOTTOM);
             clienteCell.addElement(new Paragraph("DATOS DEL CLIENTE", cardLabel));
             clienteCell.addElement(new Paragraph(nombreCliente(cliente), cardName));
             clienteCell.addElement(new Paragraph(

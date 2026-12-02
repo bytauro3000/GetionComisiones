@@ -3,7 +3,6 @@ package com.vendelote.service;
 import java.io.ByteArrayOutputStream;
 import java.io.InputStream;
 import java.math.BigDecimal;
-import java.math.RoundingMode;
 import java.net.URL;
 import java.net.URLConnection;
 import java.text.DecimalFormat;
@@ -74,7 +73,7 @@ public class ProformaPdfService {
                 : null;
 
         try (ByteArrayOutputStream out = new ByteArrayOutputStream()) {
-            Document doc = new Document(PageSize.A4, 40, 40, 40, 40);
+            Document doc = new Document(PageSize.A4, 40, 40, 100, 40);
             PdfWriter writer = PdfWriter.getInstance(doc, out);
             configurarFondo(writer);
             doc.open();
@@ -144,8 +143,6 @@ public class ProformaPdfService {
             cabecera(tabla, "Precio S/", Element.ALIGN_RIGHT, bold);
 
             BigDecimal total = BigDecimal.ZERO;
-            BigDecimal inicialTotal = BigDecimal.ZERO;
-            int cuotasMax = 0;
 
             for (Map.Entry<String, List<ProformaDetalle>> g : grupos.entrySet()) {
                 PdfPCell grupo = new PdfPCell(new Phrase(g.getKey(), bold));
@@ -168,10 +165,6 @@ public class ProformaPdfService {
                             ? "S/ " + money(precioUnitario.multiply(tipoCambio)) : "—",
                             Element.ALIGN_RIGHT, normal));
                     subtotal = subtotal.add(precioUnitario);
-                    inicialTotal = inicialTotal.add(inicial);
-                    if (d.getNumCuotas() != null) {
-                        cuotasMax = Math.max(cuotasMax, d.getNumCuotas());
-                    }
                 }
                 PdfPCell sub = new PdfPCell(new Phrase("Subtotal " + nombreCorto(g.getKey()) + ": "
                         + money(subtotal), small));
@@ -191,54 +184,10 @@ public class ProformaPdfService {
             doc.add(tabla);
             doc.add(new Paragraph(" "));
 
-            BigDecimal saldo = total.subtract(inicialTotal);
-            if (saldo.signum() < 0) {
-                saldo = BigDecimal.ZERO;
-            }
-            BigDecimal cuota = cuotasMax > 0
-                    ? saldo.divide(BigDecimal.valueOf(cuotasMax), 2, RoundingMode.HALF_UP)
-                    : BigDecimal.ZERO;
-
-            doc.add(new Paragraph("Inicial total USD: " + money(inicialTotal), normal));
-            doc.add(new Paragraph("Saldo a financiar USD: " + money(saldo), normal));
-            if (cuotasMax > 0) {
-                doc.add(new Paragraph("N° de cuotas: " + cuotasMax
-                        + "   ·   Cuota aprox. USD: " + money(cuota), normal));
-            }
-
-            if (tipoCambio != null) {
-                doc.add(new Paragraph(" "));
-                doc.add(new Paragraph("EQUIVALENTE EN SOLES (TC compra: S/ "
-                        + MONEY.format(tipoCambio) + " por US$)", bold));
-                doc.add(new Paragraph("Total: S/ " + money(total.multiply(tipoCambio)), normal));
-                doc.add(new Paragraph("Inicial: S/ "
-                        + money(inicialTotal.multiply(tipoCambio)), normal));
-                doc.add(new Paragraph("Saldo: S/ " + money(saldo.multiply(tipoCambio)), normal));
-                if (cuotasMax > 0) {
-                    doc.add(new Paragraph("Cuota aprox.: S/ "
-                            + money(cuota.multiply(tipoCambio)), normal));
-                }
-            }
-            doc.add(new Paragraph(" "));
-
             if (p.getObservaciones() != null && !p.getObservaciones().isBlank()) {
                 doc.add(new Paragraph("OBSERVACIONES", bold));
                 doc.add(new Paragraph(p.getObservaciones(), normal));
-                doc.add(new Paragraph(" "));
             }
-
-            // ── Firmas ───────────────────────────────────────────────────────
-            PdfPTable firmas = new PdfPTable(2);
-            firmas.setWidthPercentage(100);
-            firmas.setSpacingBefore(30);
-            firmas.addCell(firma("Cliente", small));
-            firmas.addCell(firma("Asesor comercial", small));
-            doc.add(firmas);
-
-            doc.add(new Paragraph(" "));
-            doc.add(new Paragraph(
-                    "Proforma emitida por el asesor comercial como oferta de venta. No constituye "
-                            + "comprobante de pago ni reserva el lote hasta su formalización.", small));
 
             doc.close();
             return out.toByteArray();
@@ -314,19 +263,6 @@ public class ProformaPdfService {
         c.setHorizontalAlignment(align);
         c.setPadding(5);
         t.addCell(c);
-    }
-
-    private PdfPCell firma(String etiqueta, Font font) {
-        PdfPCell c = new PdfPCell();
-        c.setBorder(0);
-        c.setPaddingTop(24);
-        Paragraph linea = new Paragraph("________________________", font);
-        linea.setAlignment(Element.ALIGN_CENTER);
-        c.addElement(linea);
-        Paragraph lbl = new Paragraph(etiqueta, font);
-        lbl.setAlignment(Element.ALIGN_CENTER);
-        c.addElement(lbl);
-        return c;
     }
 
     private Map<String, List<ProformaDetalle>> agrupar(List<ProformaDetalle> detalles) {

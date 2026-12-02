@@ -144,4 +144,14 @@ public class Lote implements TenantEntity {
      */
     @Transient
     private boolean ventaActiva;
+
+    /**
+     * No persistido: vendedor asociado responsable del lote (de la separación
+     * vigente o de la venta activa). Null si es del jefe o no está identificado.
+     */
+    @Transient
+    private Integer idVendedorAsociadoActual;
+
+    @Transient
+    private String vendedorAsociadoNombre;
 }

@@ -2,10 +2,14 @@ package com.vendelote.service;
 
 import java.math.BigDecimal;
 import java.time.LocalDate;
+import java.util.Collection;
 import java.util.Comparator;
+import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
+import java.util.stream.Collectors;
 
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -18,11 +22,20 @@ import com.vendelote.dto.SeparacionLoteCrearDTO;
 import com.vendelote.entity.Empresa;
 import com.vendelote.entity.Lote;
 import com.vendelote.entity.Proyecto;
+import com.vendelote.entity.Separacion;
+import com.vendelote.entity.SeparacionLote;
+import com.vendelote.entity.Usuario;
+import com.vendelote.entity.Venta;
+import com.vendelote.entity.VentaLote;
 import com.vendelote.enums.EstadoLote;
+import com.vendelote.enums.EstadoSeparacion;
 import com.vendelote.enums.EstadoVenta;
 import com.vendelote.exception.NegocioException;
 import com.vendelote.repository.LoteRepository;
+import com.vendelote.repository.SeparacionRepository;
+import com.vendelote.repository.UsuarioRepository;
 import com.vendelote.repository.VentaLoteRepository;
+import com.vendelote.repository.VentaRepository;
 import com.vendelote.security.TenantContext;
 
 import lombok.RequiredArgsConstructor;
@@ -37,15 +50,27 @@ public class LoteService {
     private final EmpresaService empresaService;
     private final ProyectoService proyectoService;
     private final SeparacionService separacionService;
+    private final VentaRepository ventaRepository;
+    private final SeparacionRepository separacionRepository;
+    private final UsuarioRepository usuarioRepository;
 
     @Transactional
     public List<Lote> listar(Integer idEmpresa, Integer idProyecto, String estado) {
         Integer idV = TenantContext.idVendedorRequerido();
         List<Lote> todos = loteRepository.findByIdVendedorOrderByFechaRegistroDesc(idV);
         Set<Integer> conVenta = lotesConVentaActiva(idV);
+        Map<Integer, Integer> vendedorPorLote = vendedoresPorLote(idV);
+        Map<Integer, String> nombres = nombresVendedores(vendedorPorLote.values());
 
         return todos.stream()
-                .peek(l -> l.setVentaActiva(conVenta.contains(l.getId())))
+                .peek(l -> {
+                    l.setVentaActiva(conVenta.contains(l.getId()));
+                    Integer idAsoc = vendedorPorLote.get(l.getId());
+                    if (idAsoc != null) {
+                        l.setIdVendedorAsociadoActual(idAsoc);
+                        l.setVendedorAsociadoNombre(nombres.get(idAsoc));
+                    }
+                })
                 .filter(l -> idEmpresa == null || l.getIdEmpresa().equals(idEmpresa))
                 .filter(l -> idProyecto == null || idProyecto.equals(l.getIdProyecto()))
                 .filter(l -> estado == null || estado.isBlank()
@@ -227,6 +252,44 @@ public class LoteService {
     private Set<Integer> lotesConVentaActiva(Integer idVendedor) {
         return new HashSet<>(ventaLoteRepository.findDistinctIdLoteConVentaActiva(
                 idVendedor, EstadoVenta.ACTIVA));
+    }
+
+    /** Mapa idLote -> id del vendedor asociado (separación vigente o venta activa). */
+    private Map<Integer, Integer> vendedoresPorLote(Integer idVendedor) {
+        Map<Integer, Integer> mapa = new HashMap<>();
+
+        for (Separacion s : separacionRepository
+                .findByIdVendedorAndEstadoOrderByFechaRegistroDesc(
+                        idVendedor, EstadoSeparacion.RESERVADA)) {
+            Integer idAsoc = s.getIdVendedorAsociado();
+            if (idAsoc != null && !idAsoc.equals(idVendedor)) {
+                for (SeparacionLote sl : s.getLotes()) {
+                    mapa.put(sl.getIdLote(), idAsoc);
+                }
+            }
+        }
+
+        for (Venta v : ventaRepository.findByIdVendedorOrderByFechaVentaDesc(idVendedor)) {
+            Integer idAsoc = v.getIdVendedorAsociado();
+            if (v.getEstado() == EstadoVenta.ACTIVA
+                    && idAsoc != null && !idAsoc.equals(idVendedor)) {
+                for (VentaLote vl : v.getLotes()) {
+                    mapa.put(vl.getIdLote(), idAsoc);
+                }
+            }
+        }
+
+        return mapa;
+    }
+
+    private Map<Integer, String> nombresVendedores(Collection<Integer> ids) {
+        if (ids == null || ids.isEmpty()) {
+            return Map.of();
+        }
+        return usuarioRepository.findAllById(ids).stream()
+                .collect(Collectors.toMap(Usuario::getId,
+                        u -> (u.getNombres()
+                                + (u.getApellidos() != null ? " " + u.getApellidos() : "")).trim()));
     }
 
     private void aplicar(Lote lote, LoteDTO dto, Empresa empresa, Proyecto proyecto) {

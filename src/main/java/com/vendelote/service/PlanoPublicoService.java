@@ -68,6 +68,7 @@ public class PlanoPublicoService {
                 lote.getNumero(),
                 lote.getEstado().name(),
                 disponible ? lote.getAreaM2() : null,
+                disponible ? lote.getPrecioM2() : null,
                 disponible ? lote.getPrecio() : null,
                 disponible ? lote.getInicial() : null,
                 disponible ? lote.getNumCuotas() : null

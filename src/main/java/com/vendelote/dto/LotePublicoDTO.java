@@ -9,6 +9,7 @@ public record LotePublicoDTO(
         String numero,
         String estado,
         BigDecimal areaM2,
+        BigDecimal precioM2,
         BigDecimal precio,
         BigDecimal inicial,
         Integer numCuotas

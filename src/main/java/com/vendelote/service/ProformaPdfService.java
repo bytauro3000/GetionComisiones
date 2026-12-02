@@ -57,6 +57,7 @@ public class ProformaPdfService {
             Pattern.compile("Mz\\.?\\s*([^·]+?)\\s*·\\s*N[°º]?\\s*(\\S+)");
     private static final Color NAVY = new Color(11, 59, 130);
     private static final Color LIME = new Color(120, 190, 32);
+    private static final Color LIME_SOFT = new Color(235, 247, 220);
     private static final Color SURFACE = new Color(248, 250, 252);
     private static final Color SURFACE_BLUE = new Color(239, 246, 255);
     private static final Color BORDER = new Color(226, 232, 240);
@@ -88,7 +89,7 @@ public class ProformaPdfService {
                 : null;
 
         try (ByteArrayOutputStream out = new ByteArrayOutputStream()) {
-            Document doc = new Document(PageSize.A4, 40, 40, 190, 40);
+            Document doc = new Document(PageSize.A4, 40, 40, 150, 100);
             PdfWriter writer = PdfWriter.getInstance(doc, out);
             configurarFondo(writer);
             doc.open();
@@ -98,7 +99,7 @@ public class ProformaPdfService {
             Font bold = FontFactory.getFont(FontFactory.HELVETICA_BOLD, 9, Font.NORMAL, TEXT);
             Font normal = FontFactory.getFont(FontFactory.HELVETICA, 9, Font.NORMAL, TEXT);
             Font small = FontFactory.getFont(FontFactory.HELVETICA, 8, Font.NORMAL, MUTED);
-            Font header = FontFactory.getFont(FontFactory.HELVETICA_BOLD, 10, Font.NORMAL, Color.WHITE);
+            Font header = FontFactory.getFont(FontFactory.HELVETICA_BOLD, 10, Font.NORMAL, TEXT);
             Font loteFont = FontFactory.getFont(FontFactory.HELVETICA_BOLD, 8, Font.NORMAL, NAVY);
             Font money = FontFactory.getFont(FontFactory.HELVETICA_BOLD, 10, Font.NORMAL, NAVY);
             Font tiny = FontFactory.getFont(FontFactory.HELVETICA, 7, Font.NORMAL, MUTED);
@@ -134,7 +135,7 @@ public class ProformaPdfService {
             info.setWidthPercentage(100);
             PdfPCell asesor = new PdfPCell();
             asesor.setBorder(0);
-            asesor.setPadding(10);
+            asesor.setPadding(8);
             asesor.setVerticalAlignment(Element.ALIGN_TOP);
             asesor.addElement(new Paragraph("ASESOR / VENDEDOR", cardLabel));
             asesor.addElement(new Paragraph(nombreVendedor(vendedor), cardName));
@@ -145,7 +146,7 @@ public class ProformaPdfService {
             info.addCell(espacio);
             PdfPCell clienteCell = new PdfPCell();
             clienteCell.setBorder(0);
-            clienteCell.setPadding(10);
+            clienteCell.setPadding(8);
             clienteCell.setVerticalAlignment(Element.ALIGN_TOP);
             clienteCell.addElement(new Paragraph("DATOS DEL CLIENTE", cardLabel));
             clienteCell.addElement(new Paragraph(nombreCliente(cliente), cardName));
@@ -175,11 +176,11 @@ public class ProformaPdfService {
             for (Map.Entry<String, List<ProformaDetalle>> g : grupos.entrySet()) {
                 PdfPCell grupo = new PdfPCell(new Phrase(g.getKey(), projectFont));
                 grupo.setColspan(6);
-                grupo.setPadding(8);
-                grupo.setBackgroundColor(SURFACE_BLUE);
-                grupo.setBorder(PdfPCell.LEFT);
+                grupo.setPadding(5);
+                grupo.setBackgroundColor(LIME_SOFT);
+                grupo.setBorder(PdfPCell.BOTTOM);
                 grupo.setBorderColor(LIME);
-                grupo.setBorderWidth(3f);
+                grupo.setBorderWidth(1.2f);
                 grupo.setVerticalAlignment(Element.ALIGN_MIDDLE);
                 tabla.addCell(grupo);
 
@@ -369,8 +370,8 @@ public class ProformaPdfService {
         PdfPCell c = new PdfPCell();
         c.setBorder(PdfPCell.BOX);
         c.setBorderColor(BORDER);
-        c.setBorderWidth(0.5f);
-        c.setPadding(4);
+        c.setBorderWidth(0.4f);
+        c.setPadding(2.5f);
         c.setVerticalAlignment(Element.ALIGN_MIDDLE);
         Paragraph usd = new Paragraph("$ " + money(monto), normal);
         usd.setAlignment(Element.ALIGN_CENTER);
@@ -399,8 +400,8 @@ public class ProformaPdfService {
         PdfPCell c = new PdfPCell();
         c.setBorder(PdfPCell.BOX);
         c.setBorderColor(BORDER);
-        c.setBorderWidth(0.5f);
-        c.setPadding(4);
+        c.setBorderWidth(0.4f);
+        c.setPadding(2.5f);
         c.setVerticalAlignment(Element.ALIGN_MIDDLE);
         Paragraph valor = new Paragraph(cuotas > 0 ? String.valueOf(cuotas) : "—", valueFont);
         valor.setAlignment(Element.ALIGN_CENTER);
@@ -417,8 +418,8 @@ public class ProformaPdfService {
         c.setVerticalAlignment(Element.ALIGN_MIDDLE);
         c.setBorder(PdfPCell.BOX);
         c.setBorderColor(BORDER);
-        c.setBorderWidth(0.5f);
-        c.setPadding(4);
+        c.setBorderWidth(0.4f);
+        c.setPadding(2.5f);
         return c;
     }
 
@@ -427,10 +428,12 @@ public class ProformaPdfService {
         c.setHorizontalAlignment(align);
         c.setVerticalAlignment(Element.ALIGN_MIDDLE);
         c.setBorder(PdfPCell.BOX);
-        c.setBackgroundColor(NAVY);
+        c.setBackgroundColor(SURFACE);
         c.setBorderColor(BORDER);
-        c.setBorderWidth(0.5f);
-        c.setPadding(5);
+        c.setBorderWidth(0.4f);
+        c.setBorderColorBottom(LIME);
+        c.setBorderWidthBottom(1.5f);
+        c.setPadding(4);
         t.addCell(c);
     }
 

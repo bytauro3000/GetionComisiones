@@ -78,18 +78,19 @@ public class ProformaPdfService {
                 : null;
 
         try (ByteArrayOutputStream out = new ByteArrayOutputStream()) {
-            Document doc = new Document(PageSize.A4, 40, 40, 150, 40);
+            Document doc = new Document(PageSize.A4, 40, 40, 190, 40);
             PdfWriter writer = PdfWriter.getInstance(doc, out);
             configurarFondo(writer);
             doc.open();
 
-            Font h1 = FontFactory.getFont(FontFactory.HELVETICA_BOLD, 16);
+            BigDecimal tipoCambio = p.getTipoCambio();
             Font h2 = FontFactory.getFont(FontFactory.HELVETICA_BOLD, 12);
             Font bold = FontFactory.getFont(FontFactory.HELVETICA_BOLD, 9);
             Font normal = FontFactory.getFont(FontFactory.HELVETICA, 9);
             Font small = FontFactory.getFont(FontFactory.HELVETICA, 8);
+            Font money = FontFactory.getFont(FontFactory.HELVETICA_BOLD, 10);
+            Font tiny = FontFactory.getFont(FontFactory.HELVETICA, 7);
 
-            // ── Encabezado: vendedor (izq) + título (der) ────────────────────
             PdfPTable head = new PdfPTable(new float[] { 1.4f, 1f });
             head.setWidthPercentage(100);
 
@@ -103,9 +104,6 @@ public class ProformaPdfService {
             PdfPCell der = new PdfPCell();
             der.setBorder(0);
             der.setHorizontalAlignment(Element.ALIGN_RIGHT);
-            Paragraph titulo = new Paragraph("PROFORMA", h1);
-            titulo.setAlignment(Element.ALIGN_RIGHT);
-            der.addElement(titulo);
             Paragraph numero = new Paragraph(p.getNumero() != null ? p.getNumero() : "", bold);
             numero.setAlignment(Element.ALIGN_RIGHT);
             der.addElement(numero);
@@ -116,6 +114,10 @@ public class ProformaPdfService {
             Paragraph estado = new Paragraph("Estado: " + p.getEstado(), small);
             estado.setAlignment(Element.ALIGN_RIGHT);
             der.addElement(estado);
+            Paragraph tc = new Paragraph("Tipo de cambio: "
+                    + (tipoCambio != null ? "S/ " + MONEY.format(tipoCambio) : "—"), small);
+            tc.setAlignment(Element.ALIGN_RIGHT);
+            der.addElement(tc);
             head.addCell(der);
 
             doc.add(head);
@@ -137,19 +139,19 @@ public class ProformaPdfService {
 
             // ── Tabla de lotes agrupada por empresa/programa ────────────────
             Map<String, List<ProformaDetalle>> grupos = agrupar(p.getDetalles());
-            PdfPTable tabla = new PdfPTable(new float[] { 0.9f, 0.45f, 0.95f, 0.85f, 0.42f, 0.95f });
+            PdfPTable tabla = new PdfPTable(new float[] { 0.68f, 0.42f, 0.88f, 0.78f, 0.38f, 0.88f });
             tabla.setWidthPercentage(100);
-            BigDecimal tipoCambio = p.getTipoCambio();
 
             for (Map.Entry<String, List<ProformaDetalle>> g : grupos.entrySet()) {
                 PdfPCell grupo = new PdfPCell(new Phrase(g.getKey(), bold));
                 grupo.setColspan(6);
                 grupo.setPadding(5);
+                grupo.setVerticalAlignment(Element.ALIGN_MIDDLE);
                 tabla.addCell(grupo);
 
-                cabecera(tabla, "Lote", Element.ALIGN_LEFT, bold);
+                cabecera(tabla, "Lote", Element.ALIGN_LEFT, small);
                 cabecera(tabla, "Área", Element.ALIGN_RIGHT, bold);
-                cabecera(tabla, "Costo Total", Element.ALIGN_RIGHT, bold);
+                cabecera(tabla, "Costo Total", Element.ALIGN_RIGHT, small);
                 cabecera(tabla, "Inicial", Element.ALIGN_RIGHT, bold);
                 cabecera(tabla, "Cant. letras", Element.ALIGN_RIGHT, bold);
                 cabecera(tabla, "Monto letra", Element.ALIGN_RIGHT, bold);
@@ -164,14 +166,14 @@ public class ProformaPdfService {
                             ? saldo.divide(BigDecimal.valueOf(cuotas), 2, RoundingMode.HALF_UP)
                             : BigDecimal.ZERO;
 
-                    tabla.addCell(celda(loteTexto(d), Element.ALIGN_LEFT, normal));
+                    tabla.addCell(celda(loteTexto(d), Element.ALIGN_LEFT, small));
                     tabla.addCell(celda(d.getAreaM2() != null ? MONEY.format(d.getAreaM2()) : "—",
                             Element.ALIGN_RIGHT, normal));
-                    tabla.addCell(celdaMonto(precio, tipoCambio, normal, small));
-                    tabla.addCell(celdaMonto(inicial, tipoCambio, normal, small));
+                    tabla.addCell(celdaMonto(precio, tipoCambio, money, tiny));
+                    tabla.addCell(celdaMonto(inicial, tipoCambio, money, tiny));
                     tabla.addCell(celda(cuotas > 0 ? String.valueOf(cuotas) : "—",
                             Element.ALIGN_RIGHT, normal));
-                    tabla.addCell(celdaMonto(cuota, tipoCambio, normal, small));
+                    tabla.addCell(celdaMonto(cuota, tipoCambio, money, tiny));
                 }
             }
 
@@ -250,6 +252,7 @@ public class ProformaPdfService {
         BigDecimal monto = valor != null ? valor : BigDecimal.ZERO;
         PdfPCell c = new PdfPCell();
         c.setPadding(4);
+        c.setVerticalAlignment(Element.ALIGN_MIDDLE);
         Paragraph usd = new Paragraph("$ " + money(monto), normal);
         usd.setAlignment(Element.ALIGN_RIGHT);
         c.addElement(usd);
@@ -276,6 +279,7 @@ public class ProformaPdfService {
     private PdfPCell celda(String texto, int align, Font font) {
         PdfPCell c = new PdfPCell(new Phrase(texto, font));
         c.setHorizontalAlignment(align);
+        c.setVerticalAlignment(Element.ALIGN_MIDDLE);
         c.setPadding(4);
         return c;
     }
@@ -283,6 +287,7 @@ public class ProformaPdfService {
     private void cabecera(PdfPTable t, String texto, int align, Font font) {
         PdfPCell c = new PdfPCell(new Phrase(texto, font));
         c.setHorizontalAlignment(align);
+        c.setVerticalAlignment(Element.ALIGN_MIDDLE);
         c.setPadding(5);
         t.addCell(c);
     }

@@ -182,8 +182,11 @@ public class ProformaPdfService {
                 }
             }
 
-            dibujarMarcoTabla(writer, doc, tabla);
+            float tablaY = writer.getVerticalPosition(true);
+            float tablaAlto = tabla.getTotalHeight();
+            dibujarFondoTabla(writer, doc, tablaY, tablaAlto);
             doc.add(tabla);
+            dibujarBordeTabla(writer, doc, tablaY, tablaAlto);
             doc.add(new Paragraph(" "));
 
             if (p.getObservaciones() != null && !p.getObservaciones().isBlank()) {
@@ -198,22 +201,33 @@ public class ProformaPdfService {
         }
     }
 
-    private void dibujarMarcoTabla(PdfWriter writer, Document doc, PdfPTable tabla) {
-        float height = tabla.getTotalHeight();
+    private void dibujarFondoTabla(PdfWriter writer, Document doc,
+                                   float y, float height) {
         if (height <= 0) {
             return;
         }
         float x = doc.leftMargin();
         float width = doc.getPageSize().getWidth() - doc.leftMargin() - doc.rightMargin();
-        float y = writer.getVerticalPosition(true);
         PdfContentByte cb = writer.getDirectContentUnder();
         cb.saveState();
         cb.setColorFill(Color.WHITE);
-        cb.roundRectangle(x, y - height, width, height, 8f);
+        cb.roundRectangle(x, y - height, width, height, 9f);
         cb.fill();
-        cb.setColorStroke(new Color(203, 213, 225));
-        cb.setLineWidth(0.8f);
-        cb.roundRectangle(x, y - height, width, height, 8f);
+        cb.restoreState();
+    }
+
+    private void dibujarBordeTabla(PdfWriter writer, Document doc,
+                                   float y, float height) {
+        if (height <= 0) {
+            return;
+        }
+        float x = doc.leftMargin();
+        float width = doc.getPageSize().getWidth() - doc.leftMargin() - doc.rightMargin();
+        PdfContentByte cb = writer.getDirectContent();
+        cb.saveState();
+        cb.setColorStroke(new Color(100, 116, 139));
+        cb.setLineWidth(1.2f);
+        cb.roundRectangle(x, y - height, width, height, 9f);
         cb.stroke();
         cb.restoreState();
     }

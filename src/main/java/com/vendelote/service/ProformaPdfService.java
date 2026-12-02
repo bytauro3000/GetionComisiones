@@ -108,7 +108,7 @@ public class ProformaPdfService {
             Font projectFont = FontFactory.getFont(FontFactory.HELVETICA_BOLD, 9.5f, Font.NORMAL, NAVY);
             Font legalFont = FontFactory.getFont(FontFactory.HELVETICA, 8.5f, Font.NORMAL, MUTED);
 
-            PdfPTable info = new PdfPTable(new float[] { 1f, 0.18f, 1f, 0.18f, 1f });
+            PdfPTable info = new PdfPTable(new float[] { 1f, 0.28f, 1f, 0.28f, 1f });
             info.setWidthPercentage(100);
 
             PdfPCell asesor = new PdfPCell();
@@ -238,7 +238,7 @@ public class ProformaPdfService {
             return;
         }
         float width = doc.getPageSize().getWidth() - doc.leftMargin() - doc.rightMargin();
-        float gap = width * 0.18f / 3.36f;
+        float gap = width * 0.28f / 3.56f;
         float cardWidth = (width - gap * 2) / 3;
         float x1 = doc.leftMargin();
         float x2 = x1 + cardWidth + gap;
@@ -261,7 +261,7 @@ public class ProformaPdfService {
             return;
         }
         float width = doc.getPageSize().getWidth() - doc.leftMargin() - doc.rightMargin();
-        float gap = width * 0.18f / 3.36f;
+        float gap = width * 0.28f / 3.56f;
         float cardWidth = (width - gap * 2) / 3;
         float x1 = doc.leftMargin();
         float x2 = x1 + cardWidth + gap;

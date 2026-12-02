@@ -80,7 +80,7 @@ public class ProformaPdfService {
                 : null;
 
         try (ByteArrayOutputStream out = new ByteArrayOutputStream()) {
-            Document doc = new Document(PageSize.A4, 40, 40, 150, 40);
+            Document doc = new Document(PageSize.A4, 40, 40, 190, 40);
             PdfWriter writer = PdfWriter.getInstance(doc, out);
             configurarFondo(writer);
             doc.open();

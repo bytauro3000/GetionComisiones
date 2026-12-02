@@ -188,7 +188,19 @@ public class SeparacionService {
 
         Separacion guardada = separacionRepository.save(separacion);
         crearAvisoVencimiento(guardada);
+        crearAvisoCreacion(guardada);
         return toDTO(guardada);
+    }
+
+    private void crearAvisoCreacion(Separacion s) {
+        String detalle = s.getLotes().stream()
+                .map(l -> "Mz." + l.getManzana() + " Lt." + l.getNumero())
+                .collect(java.util.stream.Collectors.joining(", "));
+        String simbolo = "PEN".equalsIgnoreCase(s.getMoneda()) ? "S/" : "USD";
+        String mensaje = "Se registró la separación " + s.getNumero() + " (" + detalle
+                + ") por " + simbolo + " " + s.getMonto() + ".";
+        notificacionService.crear(s.getIdVendedor(), "SEPARACION_CREADA",
+                "Nueva separación", mensaje, s.getId(), "SEP_CREADO:" + s.getId());
     }
 
     /** Genera el aviso inmediato en la campana si la reserva vence pronto (hoy/3/1). */
@@ -223,6 +235,15 @@ public class SeparacionService {
         liberarLotesDe(separacion);
         separacion.setEstado(EstadoSeparacion.ANULADA);
         separacionRepository.save(separacion);
+
+        String detalle = separacion.getLotes().stream()
+                .map(l -> "Mz." + l.getManzana() + " Lt." + l.getNumero())
+                .collect(java.util.stream.Collectors.joining(", "));
+        notificacionService.crear(separacion.getIdVendedor(), "SEPARACION_ANULADA",
+                "Separación anulada",
+                "Se anuló la separación " + separacion.getNumero() + " (" + detalle
+                        + "). Los lotes volvieron a estar disponibles.",
+                separacion.getId(), "SEP_ANULADA:" + separacion.getId());
     }
 
     /** Edita la cabecera de una separación (vendedor, cliente, fechas, monto, nota). */
@@ -276,9 +297,18 @@ public class SeparacionService {
             return;
         }
         // Varios lotes: se quita solo este lote del recibo.
+        SeparacionLote linea = separacion.getLotes().stream()
+                .filter(l -> l.getIdLote().equals(idLote)).findFirst().orElse(null);
         separacion.getLotes().removeIf(l -> l.getIdLote().equals(idLote));
         liberarLote(loteRepository.findByIdAndIdVendedor(idLote, idV).orElse(null));
         separacionRepository.save(separacion);
+
+        String etiqueta = linea != null
+                ? "Mz." + linea.getManzana() + " Lt." + linea.getNumero() : "lote " + idLote;
+        notificacionService.crear(idV, "LOTE_LIBERADO", "Lote liberado",
+                "Se liberó el lote " + etiqueta + " de la separación "
+                        + separacion.getNumero() + ".",
+                separacion.getId(), "LOTE_LIBERADO:" + separacion.getId() + ":" + idLote);
     }
 
     /**

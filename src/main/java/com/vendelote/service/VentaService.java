@@ -89,6 +89,7 @@ public class VentaService {
     private final ComisionRepartoService repartoService;
     private final AsociadoService asociadoService;
     private final SeparacionService separacionService;
+    private final NotificacionService notificacionService;
     private final UsuarioRepository usuarioRepository;
 
     @Transactional(readOnly = true)
@@ -129,10 +130,15 @@ public class VentaService {
                     .filter(Objects::nonNull).toList();
             Empresa empresa = empresas.get(v.getIdEmpresa());
             Comision comision = comisionesPorVenta.get(v.getId());
+            String programas = lotesVenta.stream()
+                    .map(Lote::getProyecto)
+                    .filter(Objects::nonNull)
+                    .distinct()
+                    .collect(Collectors.joining(", "));
             return new VentaListadoDTO(
                     v.getId(), v.getFechaVenta(), v.getModalidad().name(), v.getEstado().name(),
                     v.getPrecioVenta(), v.getMontoInicial(),
-                    etiquetaLotes(lotesVenta), nombresClientes(clientesVenta),
+                    etiquetaLotes(lotesVenta), programas, nombresClientes(clientesVenta),
                     v.getIdEmpresa(), empresa != null ? empresa.getRazonSocial() : "",
                     v.getIdVendedorAsociado(), nombresAsociados.get(v.getIdVendedorAsociado()),
                     comision != null ? comision.getMontoTotal() : null,
@@ -235,6 +241,9 @@ public class VentaService {
         Venta guardada = ventaRepository.save(venta);
 
         if (requiereAprobacion) {
+            notificar(guardada, "VENTA_PENDIENTE", "Venta pendiente de aprobación",
+                    "Un vendedor asociado registró una venta pendiente de tu aprobación: "
+                            + etiquetaLotes(lotes) + ".");
             return detalle(guardada.getId());
         }
 
@@ -252,6 +261,10 @@ public class VentaService {
             guardada.setMontoSeparacionAplicado(aplicado);
             ventaRepository.save(guardada);
         }
+
+        notificar(guardada, "VENTA_CREADA", "Nueva venta",
+                "Se registró una venta de " + etiquetaLotes(lotes)
+                        + " por USD " + guardada.getPrecioVenta() + ".");
 
         return detalle(guardada.getId());
     }
@@ -292,6 +305,8 @@ public class VentaService {
             venta.setMontoSeparacionAplicado(aplicado);
             ventaRepository.save(venta);
         }
+        notificar(venta, "VENTA_APROBADA", "Venta aprobada",
+                "Se aprobó la venta de " + etiquetaLotes(lotes) + ".");
         return detalle(venta.getId());
     }
 
@@ -356,7 +371,16 @@ public class VentaService {
             }
         }
 
+        notificar(venta, "VENTA_ELIMINADA", "Venta eliminada",
+                "Se eliminó la venta #" + venta.getId()
+                        + " y sus lotes volvieron a estar disponibles.");
+
         ventaRepository.delete(venta);
+    }
+
+    private void notificar(Venta venta, String tipo, String titulo, String mensaje) {
+        notificacionService.crear(venta.getIdVendedor(), tipo, titulo, mensaje,
+                venta.getId(), tipo + ":" + venta.getId());
     }
 
     /** Valida que los lotes estén disponibles (ni vendidos ni con venta activa). */
@@ -420,6 +444,9 @@ public class VentaService {
                 loteRepository.save(lote);
             }
         }
+        notificar(venta, "VENTA_ANULADA", "Venta anulada",
+                "Se anuló la venta #" + venta.getId()
+                        + " y sus lotes volvieron a estar disponibles.");
         return detalle(venta.getId());
     }
 

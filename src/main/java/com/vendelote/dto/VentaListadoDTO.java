@@ -22,6 +22,9 @@ public class VentaListadoDTO {
     /** Etiqueta de los lotes de la venta: 1 lote → "Proyecto Mz.A Lt.1"; varios → "Mz.A Lt.1, Mz.B Lt.2 (3 lotes)". */
     private String loteEtiqueta;
 
+    /** Programas/proyectos de los lotes de la venta, unidos por ", ". */
+    private String programas;
+
     /** Nombres de los compradores unidos por ", ". */
     private String clienteNombre;
 

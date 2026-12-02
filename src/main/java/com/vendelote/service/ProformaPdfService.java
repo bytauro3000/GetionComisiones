@@ -80,7 +80,7 @@ public class ProformaPdfService {
                 : null;
 
         try (ByteArrayOutputStream out = new ByteArrayOutputStream()) {
-            Document doc = new Document(PageSize.A4, 40, 40, 190, 40);
+            Document doc = new Document(PageSize.A4, 40, 40, 150, 40);
             PdfWriter writer = PdfWriter.getInstance(doc, out);
             configurarFondo(writer);
             doc.open();
@@ -186,7 +186,8 @@ public class ProformaPdfService {
             float tablaAlto = tabla.getTotalHeight();
             dibujarFondoTabla(writer, doc, tablaY, tablaAlto);
             doc.add(tabla);
-            dibujarBordeTabla(writer, doc, tablaY, tablaAlto);
+            float bordeY = writer.getVerticalPosition(true) + tablaAlto;
+            dibujarBordeTabla(writer, doc, bordeY, tablaAlto);
             doc.add(new Paragraph(" "));
 
             if (p.getObservaciones() != null && !p.getObservaciones().isBlank()) {
@@ -225,7 +226,7 @@ public class ProformaPdfService {
         float width = doc.getPageSize().getWidth() - doc.leftMargin() - doc.rightMargin();
         PdfContentByte cb = writer.getDirectContent();
         cb.saveState();
-        cb.setColorStroke(new Color(203, 213, 225));
+        cb.setColorStroke(new Color(71, 85, 105));
         cb.setLineWidth(0.5f);
         cb.roundRectangle(x, y - height, width, height, 9f);
         cb.stroke();

@@ -1,5 +1,6 @@
 package com.vendelote.service;
 
+import java.awt.Color;
 import java.io.ByteArrayOutputStream;
 import java.io.InputStream;
 import java.math.BigDecimal;
@@ -27,6 +28,7 @@ import com.lowagie.text.Image;
 import com.lowagie.text.PageSize;
 import com.lowagie.text.Paragraph;
 import com.lowagie.text.Phrase;
+import com.lowagie.text.pdf.PdfContentByte;
 import com.lowagie.text.pdf.PdfPCell;
 import com.lowagie.text.pdf.PdfPageEventHelper;
 import com.lowagie.text.pdf.PdfPTable;
@@ -88,6 +90,8 @@ public class ProformaPdfService {
             Font bold = FontFactory.getFont(FontFactory.HELVETICA_BOLD, 9);
             Font normal = FontFactory.getFont(FontFactory.HELVETICA, 9);
             Font small = FontFactory.getFont(FontFactory.HELVETICA, 8);
+            Font header = FontFactory.getFont(FontFactory.HELVETICA_BOLD, 10);
+            Font loteFont = FontFactory.getFont(FontFactory.HELVETICA_BOLD, 8);
             Font money = FontFactory.getFont(FontFactory.HELVETICA_BOLD, 10);
             Font tiny = FontFactory.getFont(FontFactory.HELVETICA, 7);
 
@@ -139,22 +143,23 @@ public class ProformaPdfService {
 
             // ── Tabla de lotes agrupada por empresa/programa ────────────────
             Map<String, List<ProformaDetalle>> grupos = agrupar(p.getDetalles());
-            PdfPTable tabla = new PdfPTable(new float[] { 0.68f, 0.42f, 0.88f, 0.78f, 0.38f, 0.88f });
+            PdfPTable tabla = new PdfPTable(new float[] { 0.68f, 0.42f, 0.88f, 0.78f, 0.56f, 0.88f });
             tabla.setWidthPercentage(100);
 
             for (Map.Entry<String, List<ProformaDetalle>> g : grupos.entrySet()) {
                 PdfPCell grupo = new PdfPCell(new Phrase(g.getKey(), bold));
                 grupo.setColspan(6);
                 grupo.setPadding(5);
+                grupo.setBorder(0);
                 grupo.setVerticalAlignment(Element.ALIGN_MIDDLE);
                 tabla.addCell(grupo);
 
-                cabecera(tabla, "Lote", Element.ALIGN_LEFT, small);
-                cabecera(tabla, "Área", Element.ALIGN_RIGHT, bold);
-                cabecera(tabla, "Costo Total", Element.ALIGN_RIGHT, small);
-                cabecera(tabla, "Inicial", Element.ALIGN_RIGHT, bold);
-                cabecera(tabla, "Cant. letras", Element.ALIGN_RIGHT, bold);
-                cabecera(tabla, "Monto letra", Element.ALIGN_RIGHT, bold);
+                cabecera(tabla, "Lote", Element.ALIGN_CENTER, header);
+                cabecera(tabla, "Área", Element.ALIGN_CENTER, header);
+                cabecera(tabla, "Costo Total", Element.ALIGN_CENTER, header);
+                cabecera(tabla, "Inicial", Element.ALIGN_CENTER, header);
+                cabecera(tabla, "N° Letras", Element.ALIGN_CENTER, header);
+                cabecera(tabla, "Monto Letra", Element.ALIGN_CENTER, header);
 
                 for (ProformaDetalle d : g.getValue()) {
                     BigDecimal precio = d.getPrecioUnitario() != null
@@ -166,17 +171,18 @@ public class ProformaPdfService {
                             ? saldo.divide(BigDecimal.valueOf(cuotas), 2, RoundingMode.HALF_UP)
                             : BigDecimal.ZERO;
 
-                    tabla.addCell(celda(loteTexto(d), Element.ALIGN_LEFT, small));
+                    tabla.addCell(celda(loteTexto(d), Element.ALIGN_CENTER, loteFont));
                     tabla.addCell(celda(d.getAreaM2() != null ? MONEY.format(d.getAreaM2()) : "—",
-                            Element.ALIGN_RIGHT, normal));
+                            Element.ALIGN_CENTER, normal));
                     tabla.addCell(celdaMonto(precio, tipoCambio, money, tiny));
                     tabla.addCell(celdaMonto(inicial, tipoCambio, money, tiny));
                     tabla.addCell(celda(cuotas > 0 ? String.valueOf(cuotas) : "—",
-                            Element.ALIGN_RIGHT, normal));
+                            Element.ALIGN_CENTER, normal));
                     tabla.addCell(celdaMonto(cuota, tipoCambio, money, tiny));
                 }
             }
 
+            dibujarMarcoTabla(writer, doc, tabla);
             doc.add(tabla);
             doc.add(new Paragraph(" "));
 
@@ -190,6 +196,26 @@ public class ProformaPdfService {
         } catch (Exception e) {
             throw new NegocioException("No se pudo generar el PDF de la proforma");
         }
+    }
+
+    private void dibujarMarcoTabla(PdfWriter writer, Document doc, PdfPTable tabla) {
+        float height = tabla.getTotalHeight();
+        if (height <= 0) {
+            return;
+        }
+        float x = doc.leftMargin();
+        float width = doc.getPageSize().getWidth() - doc.leftMargin() - doc.rightMargin();
+        float y = writer.getVerticalPosition(true);
+        PdfContentByte cb = writer.getDirectContentUnder();
+        cb.saveState();
+        cb.setColorFill(Color.WHITE);
+        cb.roundRectangle(x, y - height, width, height, 8f);
+        cb.fill();
+        cb.setColorStroke(new Color(203, 213, 225));
+        cb.setLineWidth(0.8f);
+        cb.roundRectangle(x, y - height, width, height, 8f);
+        cb.stroke();
+        cb.restoreState();
     }
 
     private void configurarFondo(PdfWriter writer) {
@@ -251,15 +277,16 @@ public class ProformaPdfService {
                                 Font normal, Font small) {
         BigDecimal monto = valor != null ? valor : BigDecimal.ZERO;
         PdfPCell c = new PdfPCell();
+        c.setBorder(PdfPCell.BOTTOM);
         c.setPadding(4);
         c.setVerticalAlignment(Element.ALIGN_MIDDLE);
         Paragraph usd = new Paragraph("$ " + money(monto), normal);
-        usd.setAlignment(Element.ALIGN_RIGHT);
+        usd.setAlignment(Element.ALIGN_CENTER);
         c.addElement(usd);
         Paragraph soles = new Paragraph(
                 tipoCambio != null ? "S/ " + money(monto.multiply(tipoCambio)) : "S/ —",
                 small);
-        soles.setAlignment(Element.ALIGN_RIGHT);
+        soles.setAlignment(Element.ALIGN_CENTER);
         c.addElement(soles);
         return c;
     }
@@ -271,7 +298,7 @@ public class ProformaPdfService {
         }
         Matcher matcher = LOTE_PATTERN.matcher(descripcion);
         if (matcher.find()) {
-            return "Mz. " + matcher.group(1).trim() + " Lt. " + matcher.group(2).trim();
+            return "Mz. " + matcher.group(1).trim() + " - Lt. " + matcher.group(2).trim();
         }
         return descripcion;
     }
@@ -280,6 +307,7 @@ public class ProformaPdfService {
         PdfPCell c = new PdfPCell(new Phrase(texto, font));
         c.setHorizontalAlignment(align);
         c.setVerticalAlignment(Element.ALIGN_MIDDLE);
+        c.setBorder(PdfPCell.BOTTOM);
         c.setPadding(4);
         return c;
     }
@@ -288,6 +316,7 @@ public class ProformaPdfService {
         PdfPCell c = new PdfPCell(new Phrase(texto, font));
         c.setHorizontalAlignment(align);
         c.setVerticalAlignment(Element.ALIGN_MIDDLE);
+        c.setBorder(PdfPCell.BOTTOM);
         c.setPadding(5);
         t.addCell(c);
     }

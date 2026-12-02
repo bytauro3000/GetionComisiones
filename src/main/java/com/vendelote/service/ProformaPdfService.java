@@ -108,42 +108,24 @@ public class ProformaPdfService {
             Font projectFont = FontFactory.getFont(FontFactory.HELVETICA_BOLD, 9.5f, Font.NORMAL, NAVY);
             Font legalFont = FontFactory.getFont(FontFactory.HELVETICA, 8.5f, Font.NORMAL, MUTED);
 
-            PdfPTable meta = new PdfPTable(1);
-            meta.setWidthPercentage(100);
-            PdfPCell metaCell = new PdfPCell();
-            metaCell.setBorder(0);
-            metaCell.setHorizontalAlignment(Element.ALIGN_RIGHT);
-            Paragraph numero = new Paragraph(p.getNumero() != null ? p.getNumero() : "", h2);
-            numero.setAlignment(Element.ALIGN_RIGHT);
-            metaCell.addElement(numero);
-            Paragraph fecha = new Paragraph(
-                    "Fecha: " + (p.getFecha() != null ? p.getFecha().format(FECHA) : "—"), small);
-            fecha.setAlignment(Element.ALIGN_RIGHT);
-            metaCell.addElement(fecha);
-            Paragraph estado = new Paragraph("Estado: " + p.getEstado(), small);
-            estado.setAlignment(Element.ALIGN_RIGHT);
-            metaCell.addElement(estado);
-            Paragraph tc = new Paragraph("Tipo de cambio: "
-                    + (tipoCambio != null ? "S/ " + MONEY.format(tipoCambio) : "—"), small);
-            tc.setAlignment(Element.ALIGN_RIGHT);
-            metaCell.addElement(tc);
-            meta.addCell(metaCell);
-            doc.add(meta);
-            doc.add(new Paragraph(" ", small));
-
-            PdfPTable info = new PdfPTable(new float[] { 1f, 0.06f, 1f });
+            PdfPTable info = new PdfPTable(new float[] { 1f, 0.045f, 1f, 0.045f, 1f });
             info.setWidthPercentage(100);
+
             PdfPCell asesor = new PdfPCell();
             asesor.setBorder(0);
             asesor.setPadding(8);
             asesor.setVerticalAlignment(Element.ALIGN_TOP);
             asesor.addElement(new Paragraph("ASESOR / VENDEDOR", cardLabel));
             asesor.addElement(new Paragraph(nombreVendedor(vendedor), cardName));
-            asesor.addElement(new Paragraph(datosVendedor(vendedor), small));
+            asesor.addElement(new Paragraph("DNI: " + documentoVendedor(vendedor), small));
+            asesor.addElement(new Paragraph("Celular: " + telefonoVendedor(vendedor), small));
+            asesor.addElement(new Paragraph("Correo: " + correoVendedor(vendedor), small));
             info.addCell(asesor);
-            PdfPCell espacio = new PdfPCell();
-            espacio.setBorder(0);
-            info.addCell(espacio);
+
+            PdfPCell espacio1 = new PdfPCell();
+            espacio1.setBorder(0);
+            info.addCell(espacio1);
+
             PdfPCell clienteCell = new PdfPCell();
             clienteCell.setBorder(0);
             clienteCell.setPadding(8);
@@ -154,19 +136,32 @@ public class ProformaPdfService {
                     "Documento: " + (cliente != null && cliente.getNumDocumento() != null
                             ? cliente.getNumDocumento() : "—"), small));
             clienteCell.addElement(new Paragraph(
-                    "Teléfono: " + (cliente != null && cliente.getTelefono() != null
+                    "Celular: " + (cliente != null && cliente.getTelefono() != null
                             ? cliente.getTelefono() : "—"), small));
-            if (cliente != null && cliente.getCorreo() != null) {
-                clienteCell.addElement(new Paragraph("Correo: " + cliente.getCorreo(), small));
-            }
             info.addCell(clienteCell);
+
+            PdfPCell espacio2 = new PdfPCell();
+            espacio2.setBorder(0);
+            info.addCell(espacio2);
+
+            PdfPCell pdfCell = new PdfPCell();
+            pdfCell.setBorder(0);
+            pdfCell.setPadding(8);
+            pdfCell.setVerticalAlignment(Element.ALIGN_TOP);
+            pdfCell.addElement(new Paragraph("PROFORMA", cardLabel));
+            pdfCell.addElement(new Paragraph(p.getNumero() != null ? p.getNumero() : "", h2));
+            pdfCell.addElement(new Paragraph(
+                    "Fecha: " + (p.getFecha() != null ? p.getFecha().format(FECHA) : "—"), small));
+            pdfCell.addElement(new Paragraph("Estado: " + p.getEstado(), small));
+            pdfCell.addElement(new Paragraph("Tipo de cambio: "
+                    + (tipoCambio != null ? "S/ " + MONEY.format(tipoCambio) : "—"), small));
+            info.addCell(pdfCell);
 
             float infoY = writer.getVerticalPosition(true);
             float infoAlto = info.getTotalHeight();
             dibujarTarjetasInfo(writer, doc, infoY, infoAlto);
             doc.add(info);
             dibujarBordeTarjetasInfo(writer, doc, infoY, infoAlto);
-            doc.add(new Paragraph(" ", small));
 
             // ── Tabla de lotes agrupada por empresa/programa ────────────────
             Map<String, List<ProformaDetalle>> grupos = agrupar(p.getDetalles());
@@ -243,16 +238,19 @@ public class ProformaPdfService {
             return;
         }
         float width = doc.getPageSize().getWidth() - doc.leftMargin() - doc.rightMargin();
-        float gap = width * 0.06f / 2.06f;
-        float cardWidth = (width - gap) / 2;
+        float gap = width * 0.045f / 3.09f;
+        float cardWidth = (width - gap * 2) / 3;
         float x1 = doc.leftMargin();
         float x2 = x1 + cardWidth + gap;
+        float x3 = x2 + cardWidth + gap;
         PdfContentByte cb = writer.getDirectContentUnder();
         cb.saveState();
         cb.setColorFill(SURFACE);
         cb.roundRectangle(x1, y - height, cardWidth, height, 8f);
         cb.fill();
         cb.roundRectangle(x2, y - height, cardWidth, height, 8f);
+        cb.fill();
+        cb.roundRectangle(x3, y - height, cardWidth, height, 8f);
         cb.fill();
         cb.restoreState();
     }
@@ -263,10 +261,11 @@ public class ProformaPdfService {
             return;
         }
         float width = doc.getPageSize().getWidth() - doc.leftMargin() - doc.rightMargin();
-        float gap = width * 0.06f / 2.06f;
-        float cardWidth = (width - gap) / 2;
+        float gap = width * 0.045f / 3.09f;
+        float cardWidth = (width - gap * 2) / 3;
         float x1 = doc.leftMargin();
         float x2 = x1 + cardWidth + gap;
+        float x3 = x2 + cardWidth + gap;
         PdfContentByte cb = writer.getDirectContent();
         cb.saveState();
         cb.setColorStroke(BORDER);
@@ -274,6 +273,8 @@ public class ProformaPdfService {
         cb.roundRectangle(x1, y - height, cardWidth, height, 8f);
         cb.stroke();
         cb.roundRectangle(x2, y - height, cardWidth, height, 8f);
+        cb.stroke();
+        cb.roundRectangle(x3, y - height, cardWidth, height, 8f);
         cb.stroke();
         cb.restoreState();
     }
@@ -463,30 +464,30 @@ public class ProformaPdfService {
         return (u.getNombres() + (u.getApellidos() != null ? " " + u.getApellidos() : "")).trim();
     }
 
-    private String datosVendedor(Usuario u) {
+    private String documentoVendedor(Usuario u) {
         if (u == null) {
-            return "";
+            return "—";
         }
-        StringBuilder sb = new StringBuilder();
-        String tipo = u.getTipoDocumento();
         String numero = u.getNumDocumento();
         if ((numero == null || numero.isBlank())
                 && u.getDni() != null && !u.getDni().isBlank()) {
-            tipo = "DNI";
             numero = u.getDni();
         }
-        if (numero != null && !numero.isBlank()) {
-            sb.append(tipo == null || tipo.isBlank() ? "DOC " : tipo + " ").append(numero);
+        return numero == null || numero.isBlank() ? "—" : numero;
+    }
+
+    private String telefonoVendedor(Usuario u) {
+        if (u == null || u.getTelefono() == null || u.getTelefono().isBlank()) {
+            return "—";
         }
-        if (u.getTelefono() != null && !u.getTelefono().isBlank()) {
-            if (sb.length() > 0) sb.append("  ·  ");
-            sb.append(u.getTelefono());
+        return u.getTelefono();
+    }
+
+    private String correoVendedor(Usuario u) {
+        if (u == null || u.getCorreo() == null || u.getCorreo().isBlank()) {
+            return "—";
         }
-        if (u.getCorreo() != null && !u.getCorreo().isBlank()) {
-            if (sb.length() > 0) sb.append("  ·  ");
-            sb.append(u.getCorreo());
-        }
-        return sb.toString();
+        return u.getCorreo();
     }
 
     private String nombreCliente(Cliente c) {

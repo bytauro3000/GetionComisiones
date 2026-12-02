@@ -3,6 +3,7 @@ package com.vendelote.service;
 import java.io.ByteArrayOutputStream;
 import java.io.InputStream;
 import java.math.BigDecimal;
+import java.math.RoundingMode;
 import java.net.URL;
 import java.net.URLConnection;
 import java.text.DecimalFormat;
@@ -12,6 +13,8 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
@@ -41,13 +44,15 @@ import lombok.RequiredArgsConstructor;
 /**
  * Genera el PDF de una proforma (OpenPDF). Layout limpio y profesional:
  * encabezado del vendedor, datos del cliente, lotes agrupados por empresa/
- * programa con subtotales, total, observaciones y notas legales.
+ * programa y observaciones.
  */
 @Service
 @RequiredArgsConstructor
 public class ProformaPdfService {
 
     private static final DateTimeFormatter FECHA = DateTimeFormatter.ofPattern("dd/MM/yyyy");
+    private static final Pattern LOTE_PATTERN =
+            Pattern.compile("Mz\\.?\\s*([^·]+?)\\s*·\\s*N[°º]?\\s*(\\S+)");
     private static final DecimalFormat MONEY;
 
     static {
@@ -73,7 +78,7 @@ public class ProformaPdfService {
                 : null;
 
         try (ByteArrayOutputStream out = new ByteArrayOutputStream()) {
-            Document doc = new Document(PageSize.A4, 40, 40, 100, 40);
+            Document doc = new Document(PageSize.A4, 40, 40, 150, 40);
             PdfWriter writer = PdfWriter.getInstance(doc, out);
             configurarFondo(writer);
             doc.open();
@@ -132,54 +137,43 @@ public class ProformaPdfService {
 
             // ── Tabla de lotes agrupada por empresa/programa ────────────────
             Map<String, List<ProformaDetalle>> grupos = agrupar(p.getDetalles());
-            PdfPTable tabla = new PdfPTable(new float[] { 1f, 0.28f, 0.38f, 0.38f, 0.4f });
+            PdfPTable tabla = new PdfPTable(new float[] { 0.9f, 0.45f, 0.95f, 0.85f, 0.42f, 0.95f });
             tabla.setWidthPercentage(100);
             BigDecimal tipoCambio = p.getTipoCambio();
 
-            cabecera(tabla, "Lote", Element.ALIGN_LEFT, bold);
-            cabecera(tabla, "Área (m²)", Element.ALIGN_RIGHT, bold);
-            cabecera(tabla, "Inicial USD", Element.ALIGN_RIGHT, bold);
-            cabecera(tabla, "Precio USD", Element.ALIGN_RIGHT, bold);
-            cabecera(tabla, "Precio S/", Element.ALIGN_RIGHT, bold);
-
-            BigDecimal total = BigDecimal.ZERO;
-
             for (Map.Entry<String, List<ProformaDetalle>> g : grupos.entrySet()) {
                 PdfPCell grupo = new PdfPCell(new Phrase(g.getKey(), bold));
-                grupo.setColspan(5);
-                grupo.setPadding(4);
+                grupo.setColspan(6);
+                grupo.setPadding(5);
                 tabla.addCell(grupo);
 
-                BigDecimal subtotal = BigDecimal.ZERO;
+                cabecera(tabla, "Lote", Element.ALIGN_LEFT, bold);
+                cabecera(tabla, "Área", Element.ALIGN_RIGHT, bold);
+                cabecera(tabla, "Costo Total", Element.ALIGN_RIGHT, bold);
+                cabecera(tabla, "Inicial", Element.ALIGN_RIGHT, bold);
+                cabecera(tabla, "Cant. letras", Element.ALIGN_RIGHT, bold);
+                cabecera(tabla, "Monto letra", Element.ALIGN_RIGHT, bold);
+
                 for (ProformaDetalle d : g.getValue()) {
+                    BigDecimal precio = d.getPrecioUnitario() != null
+                            ? d.getPrecioUnitario() : BigDecimal.ZERO;
                     BigDecimal inicial = d.getInicial() != null ? d.getInicial() : BigDecimal.ZERO;
-                    tabla.addCell(celda(d.getDescripcion() != null ? d.getDescripcion() : "—",
-                            Element.ALIGN_LEFT, normal));
+                    int cuotas = d.getNumCuotas() != null ? d.getNumCuotas() : 0;
+                    BigDecimal saldo = precio.subtract(inicial).max(BigDecimal.ZERO);
+                    BigDecimal cuota = cuotas > 0
+                            ? saldo.divide(BigDecimal.valueOf(cuotas), 2, RoundingMode.HALF_UP)
+                            : BigDecimal.ZERO;
+
+                    tabla.addCell(celda(loteTexto(d), Element.ALIGN_LEFT, normal));
                     tabla.addCell(celda(d.getAreaM2() != null ? MONEY.format(d.getAreaM2()) : "—",
                             Element.ALIGN_RIGHT, normal));
-                    tabla.addCell(celda(money(inicial), Element.ALIGN_RIGHT, normal));
-                    tabla.addCell(celda(money(d.getPrecioUnitario()), Element.ALIGN_RIGHT, normal));
-                    BigDecimal precioUnitario = d.getPrecioUnitario() != null
-                            ? d.getPrecioUnitario() : BigDecimal.ZERO;
-                    tabla.addCell(celda(tipoCambio != null
-                            ? "S/ " + money(precioUnitario.multiply(tipoCambio)) : "—",
+                    tabla.addCell(celdaMonto(precio, tipoCambio, normal, small));
+                    tabla.addCell(celdaMonto(inicial, tipoCambio, normal, small));
+                    tabla.addCell(celda(cuotas > 0 ? String.valueOf(cuotas) : "—",
                             Element.ALIGN_RIGHT, normal));
-                    subtotal = subtotal.add(precioUnitario);
+                    tabla.addCell(celdaMonto(cuota, tipoCambio, normal, small));
                 }
-                PdfPCell sub = new PdfPCell(new Phrase("Subtotal " + nombreCorto(g.getKey()) + ": "
-                        + money(subtotal), small));
-                sub.setColspan(5);
-                sub.setHorizontalAlignment(Element.ALIGN_RIGHT);
-                sub.setPadding(4);
-                tabla.addCell(sub);
-                total = total.add(subtotal);
             }
-
-            PdfPCell totalCell = new PdfPCell(new Phrase("TOTAL USD: " + money(total), h2));
-            totalCell.setColspan(5);
-            totalCell.setHorizontalAlignment(Element.ALIGN_RIGHT);
-            totalCell.setPadding(6);
-            tabla.addCell(totalCell);
 
             doc.add(tabla);
             doc.add(new Paragraph(" "));
@@ -251,6 +245,34 @@ public class ProformaPdfService {
 
     // ── Helpers de layout ─────────────────────────────────────────────────────
 
+    private PdfPCell celdaMonto(BigDecimal valor, BigDecimal tipoCambio,
+                                Font normal, Font small) {
+        BigDecimal monto = valor != null ? valor : BigDecimal.ZERO;
+        PdfPCell c = new PdfPCell();
+        c.setPadding(4);
+        Paragraph usd = new Paragraph("$ " + money(monto), normal);
+        usd.setAlignment(Element.ALIGN_RIGHT);
+        c.addElement(usd);
+        Paragraph soles = new Paragraph(
+                tipoCambio != null ? "S/ " + money(monto.multiply(tipoCambio)) : "S/ —",
+                small);
+        soles.setAlignment(Element.ALIGN_RIGHT);
+        c.addElement(soles);
+        return c;
+    }
+
+    private String loteTexto(ProformaDetalle d) {
+        String descripcion = d.getDescripcion();
+        if (descripcion == null || descripcion.isBlank()) {
+            return "—";
+        }
+        Matcher matcher = LOTE_PATTERN.matcher(descripcion);
+        if (matcher.find()) {
+            return "Mz. " + matcher.group(1).trim() + " Lt. " + matcher.group(2).trim();
+        }
+        return descripcion;
+    }
+
     private PdfPCell celda(String texto, int align, Font font) {
         PdfPCell c = new PdfPCell(new Phrase(texto, font));
         c.setHorizontalAlignment(align);
@@ -278,11 +300,6 @@ public class ProformaPdfService {
             mapa.computeIfAbsent(clave, k -> new java.util.ArrayList<>()).add(d);
         }
         return mapa;
-    }
-
-    private String nombreCorto(String grupo) {
-        int idx = grupo.indexOf(" · ");
-        return idx > 0 ? grupo.substring(0, idx) : grupo;
     }
 
     private String money(BigDecimal valor) {

@@ -1,8 +1,11 @@
 package com.vendelote.service;
 
 import java.io.ByteArrayOutputStream;
+import java.io.InputStream;
 import java.math.BigDecimal;
 import java.math.RoundingMode;
+import java.net.URL;
+import java.net.URLConnection;
 import java.text.DecimalFormat;
 import java.text.DecimalFormatSymbols;
 import java.time.format.DateTimeFormatter;
@@ -11,16 +14,19 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
 
 import com.lowagie.text.Document;
 import com.lowagie.text.Element;
 import com.lowagie.text.Font;
 import com.lowagie.text.FontFactory;
+import com.lowagie.text.Image;
 import com.lowagie.text.PageSize;
 import com.lowagie.text.Paragraph;
 import com.lowagie.text.Phrase;
 import com.lowagie.text.pdf.PdfPCell;
+import com.lowagie.text.pdf.PdfPageEventHelper;
 import com.lowagie.text.pdf.PdfPTable;
 import com.lowagie.text.pdf.PdfWriter;
 import com.vendelote.entity.Cliente;
@@ -52,6 +58,11 @@ public class ProformaPdfService {
         MONEY = new DecimalFormat("#,##0.00", s);
     }
 
+    private static volatile byte[] fondoCache;
+
+    @Value("${proforma.pdf.fondo-url:}")
+    private String fondoUrl;
+
     private final UsuarioRepository usuarioRepository;
     private final ClienteRepository clienteRepository;
 
@@ -64,7 +75,8 @@ public class ProformaPdfService {
 
         try (ByteArrayOutputStream out = new ByteArrayOutputStream()) {
             Document doc = new Document(PageSize.A4, 40, 40, 40, 40);
-            PdfWriter.getInstance(doc, out);
+            PdfWriter writer = PdfWriter.getInstance(doc, out);
+            configurarFondo(writer);
             doc.open();
 
             Font h1 = FontFactory.getFont(FontFactory.HELVETICA_BOLD, 16);
@@ -232,6 +244,59 @@ public class ProformaPdfService {
             return out.toByteArray();
         } catch (Exception e) {
             throw new NegocioException("No se pudo generar el PDF de la proforma");
+        }
+    }
+
+    private void configurarFondo(PdfWriter writer) {
+        byte[] data = fondoBytes();
+        if (data == null) {
+            return;
+        }
+        writer.setPageEvent(new PdfPageEventHelper() {
+            @Override
+            public void onStartPage(PdfWriter w, Document d) {
+                try {
+                    Image image = Image.getInstance(data);
+                    float pageWidth = d.getPageSize().getWidth();
+                    float pageHeight = d.getPageSize().getHeight();
+                    image.scaleToFit(pageWidth, pageHeight);
+                    image.setAbsolutePosition(
+                            (pageWidth - image.getScaledWidth()) / 2,
+                            (pageHeight - image.getScaledHeight()) / 2);
+                    w.getDirectContentUnder().addImage(image);
+                } catch (Exception ignored) {
+                }
+            }
+        });
+    }
+
+    private byte[] fondoBytes() {
+        if (fondoUrl == null || fondoUrl.isBlank()) {
+            return null;
+        }
+        byte[] cache = fondoCache;
+        if (cache != null) {
+            return cache;
+        }
+        synchronized (ProformaPdfService.class) {
+            if (fondoCache != null) {
+                return fondoCache;
+            }
+            try {
+                URLConnection connection = new URL(fondoUrl).openConnection();
+                connection.setConnectTimeout(5000);
+                connection.setReadTimeout(10000);
+                connection.setRequestProperty("User-Agent", "Closure/1.0");
+                try (InputStream in = connection.getInputStream()) {
+                    cache = in.readAllBytes();
+                }
+                if (cache.length > 0) {
+                    fondoCache = cache;
+                    return cache;
+                }
+            } catch (Exception ignored) {
+            }
+            return null;
         }
     }
 

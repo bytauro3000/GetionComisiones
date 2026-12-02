@@ -150,7 +150,7 @@ public class ProformaPdfService {
                 PdfPCell grupo = new PdfPCell(new Phrase(g.getKey(), bold));
                 grupo.setColspan(6);
                 grupo.setPadding(5);
-                grupo.setBorder(0);
+                grupo.setBorder(PdfPCell.BOX);
                 grupo.setVerticalAlignment(Element.ALIGN_MIDDLE);
                 tabla.addCell(grupo);
 
@@ -225,8 +225,8 @@ public class ProformaPdfService {
         float width = doc.getPageSize().getWidth() - doc.leftMargin() - doc.rightMargin();
         PdfContentByte cb = writer.getDirectContent();
         cb.saveState();
-        cb.setColorStroke(new Color(100, 116, 139));
-        cb.setLineWidth(1.2f);
+        cb.setColorStroke(new Color(203, 213, 225));
+        cb.setLineWidth(0.5f);
         cb.roundRectangle(x, y - height, width, height, 9f);
         cb.stroke();
         cb.restoreState();
@@ -291,7 +291,7 @@ public class ProformaPdfService {
                                 Font normal, Font small) {
         BigDecimal monto = valor != null ? valor : BigDecimal.ZERO;
         PdfPCell c = new PdfPCell();
-        c.setBorder(PdfPCell.BOTTOM);
+        c.setBorder(PdfPCell.BOX);
         c.setPadding(4);
         c.setVerticalAlignment(Element.ALIGN_MIDDLE);
         Paragraph usd = new Paragraph("$ " + money(monto), normal);
@@ -321,7 +321,7 @@ public class ProformaPdfService {
         PdfPCell c = new PdfPCell(new Phrase(texto, font));
         c.setHorizontalAlignment(align);
         c.setVerticalAlignment(Element.ALIGN_MIDDLE);
-        c.setBorder(PdfPCell.BOTTOM);
+        c.setBorder(PdfPCell.BOX);
         c.setPadding(4);
         return c;
     }
@@ -330,7 +330,7 @@ public class ProformaPdfService {
         PdfPCell c = new PdfPCell(new Phrase(texto, font));
         c.setHorizontalAlignment(align);
         c.setVerticalAlignment(Element.ALIGN_MIDDLE);
-        c.setBorder(PdfPCell.BOTTOM);
+        c.setBorder(PdfPCell.BOX);
         c.setPadding(5);
         t.addCell(c);
     }

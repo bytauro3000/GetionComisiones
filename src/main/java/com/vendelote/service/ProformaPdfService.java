@@ -84,7 +84,11 @@ public class ProformaPdfService {
 
     public byte[] generar(Proforma p) {
         Integer idV = p.getIdVendedor();
-        Usuario vendedor = usuarioRepository.findById(idV).orElse(null);
+        // El asesor que firma es el vendedor asociado si la proforma se le atribuye;
+        // si no, el vendedor jefe (tenant).
+        Integer idAsesor = p.getIdVendedorAsociado() != null
+                ? p.getIdVendedorAsociado() : idV;
+        Usuario vendedor = usuarioRepository.findById(idAsesor).orElse(null);
         Cliente cliente = p.getIdCliente() != null
                 ? clienteRepository.findByIdAndIdVendedor(p.getIdCliente(), idV).orElse(null)
                 : null;

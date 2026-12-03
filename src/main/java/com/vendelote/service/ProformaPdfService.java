@@ -20,7 +20,6 @@ import java.util.regex.Pattern;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
 
-import com.lowagie.text.Chunk;
 import com.lowagie.text.Document;
 import com.lowagie.text.Element;
 import com.lowagie.text.Font;
@@ -113,7 +112,7 @@ public class ProformaPdfService {
             Font cardName = FontFactory.getFont(FontFactory.HELVETICA_BOLD, 12, Font.NORMAL, NAVY);
             Font projectFont = FontFactory.getFont(FontFactory.HELVETICA_BOLD, 9.5f, Font.NORMAL, NAVY);
             Font legalFont = FontFactory.getFont(FontFactory.HELVETICA, 8.5f, Font.NORMAL, MUTED);
-            Font emailFont = FontFactory.getFont(FontFactory.HELVETICA, 6f, Font.NORMAL, MUTED);
+            Font emailFont = FontFactory.getFont(FontFactory.HELVETICA, 6.5f, Font.NORMAL, MUTED);
 
             boolean conCliente = tieneDatosCliente(cliente);
             float infoWidth = doc.getPageSize().getWidth() - doc.leftMargin() - doc.rightMargin();
@@ -129,12 +128,7 @@ public class ProformaPdfService {
             asesor.addElement(new Paragraph(nombreVendedor(vendedor), cardName));
             asesor.addElement(new Paragraph("DNI: " + documentoVendedor(vendedor), small));
             asesor.addElement(new Paragraph("Celular: " + telefonoVendedor(vendedor), small));
-            Paragraph correoPar = new Paragraph();
-            correoPar.add(new Chunk("Correo: ", emailFont));
-            Chunk correoChunk = new Chunk(correoVendedor(vendedor), emailFont);
-            correoChunk.setHorizontalScaling(70f);
-            correoPar.add(correoChunk);
-            asesor.addElement(correoPar);
+            asesor.addElement(new Paragraph("Correo: " + correoVendedor(vendedor), emailFont));
             info.addCell(asesor);
 
             PdfPCell espacio = new PdfPCell();

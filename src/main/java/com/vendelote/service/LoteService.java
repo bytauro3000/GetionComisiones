@@ -53,6 +53,7 @@ public class LoteService {
     private final VentaRepository ventaRepository;
     private final SeparacionRepository separacionRepository;
     private final UsuarioRepository usuarioRepository;
+    private final NotificacionService notificacionService;
 
     @Transactional
     public List<Lote> listar(Integer idEmpresa, Integer idProyecto, String estado) {
@@ -229,7 +230,19 @@ public class LoteService {
             lote.setMotivoEstado(null); // el motivo aplica solo a VENDIDO
         }
         lote.setVentaActiva(ventaActiva);
-        return loteRepository.save(lote);
+        Lote guardado = loteRepository.save(lote);
+
+        if (nuevo == EstadoLote.VENDIDO) {
+            String mensaje = "Se marcó como vendido el lote " + lote.getProyecto()
+                    + " Mz." + lote.getManzana() + " Lt." + lote.getNumero() + ".";
+            if (lote.getMotivoEstado() != null) {
+                mensaje += " Motivo: " + lote.getMotivoEstado();
+            }
+            notificacionService.crear(lote.getIdVendedor(), "LOTE_VENDIDO",
+                    "Lote vendido", mensaje, lote.getId(), null);
+        }
+
+        return guardado;
     }
 
     @Transactional(readOnly = true)

@@ -46,11 +46,11 @@ public class LoteDTO {
     private BigDecimal inicial;
 
     /**
-     * Cantidad de cuotas del plan (usualmente 150, máximo 160).
-     * El saldo NO se recibe: lo calcula el backend (max(0, precio − inicial)).
+     * Cantidad de cuotas del plan (usualmente 150; 160 en general y 170 para
+     * Prudencia IV). El saldo NO se recibe: lo calcula el backend.
      */
     @PositiveOrZero(message = "El número de cuotas no puede ser negativo")
-    @Max(value = 160, message = "El máximo de cuotas es 160")
+    @Max(value = 170, message = "El máximo de cuotas es 170")
     private Integer numCuotas;
 
     /** DISPONIBLE | RESERVADO | VENDIDO (opcional, por defecto DISPONIBLE). */

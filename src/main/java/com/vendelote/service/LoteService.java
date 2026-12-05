@@ -1,14 +1,17 @@
 package com.vendelote.service;
 
 import java.math.BigDecimal;
+import java.text.Normalizer;
 import java.time.LocalDate;
 import java.util.Collection;
 import java.util.Comparator;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
+import java.util.regex.Pattern;
 import java.util.stream.Collectors;
 
 import org.springframework.stereotype.Service;
@@ -44,6 +47,11 @@ import lombok.RequiredArgsConstructor;
 @Service
 @RequiredArgsConstructor
 public class LoteService {
+
+    private static final int MAX_CUOTAS_DEFAULT = 160;
+    private static final int MAX_CUOTAS_PRUDENCIA_IV = 170;
+    private static final Pattern PRUDENCIA_IV =
+            Pattern.compile("\\b(IV|4|4TA|CUARTA)\\b");
 
     private final LoteRepository loteRepository;
     private final VentaLoteRepository ventaLoteRepository;
@@ -306,6 +314,7 @@ public class LoteService {
     }
 
     private void aplicar(Lote lote, LoteDTO dto, Empresa empresa, Proyecto proyecto) {
+        validarCuotas(proyecto, dto.getNumCuotas());
         lote.setIdVendedor(TenantContext.idVendedorRequerido());
         lote.setIdEmpresa(empresa.getId());
         lote.setIdProyecto(proyecto.getId());
@@ -319,6 +328,30 @@ public class LoteService {
         lote.setInicial(dto.getInicial());
         lote.setNumCuotas(dto.getNumCuotas());
         lote.setSaldo(calcularSaldo(dto.getPrecio(), dto.getInicial()));
+    }
+
+    private void validarCuotas(Proyecto proyecto, Integer numCuotas) {
+        if (numCuotas == null) {
+            return;
+        }
+        int maximo = esPrudenciaIV(proyecto.getNombre())
+                ? MAX_CUOTAS_PRUDENCIA_IV
+                : MAX_CUOTAS_DEFAULT;
+        if (numCuotas > maximo) {
+            throw new NegocioException(
+                    "El máximo de cuotas para " + proyecto.getNombre() + " es " + maximo);
+        }
+    }
+
+    private boolean esPrudenciaIV(String nombre) {
+        if (nombre == null) {
+            return false;
+        }
+        String normalizado = Normalizer.normalize(nombre, Normalizer.Form.NFD)
+                .replaceAll("\\p{M}", "")
+                .toUpperCase(Locale.ROOT);
+        return normalizado.contains("PRUDENCIA")
+                && PRUDENCIA_IV.matcher(normalizado).find();
     }
 
     /**

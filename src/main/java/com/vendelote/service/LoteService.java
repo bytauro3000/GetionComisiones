@@ -25,20 +25,16 @@ import com.vendelote.dto.SeparacionLoteCrearDTO;
 import com.vendelote.entity.Empresa;
 import com.vendelote.entity.Lote;
 import com.vendelote.entity.Proyecto;
-import com.vendelote.entity.Separacion;
-import com.vendelote.entity.SeparacionLote;
 import com.vendelote.entity.Usuario;
-import com.vendelote.entity.Venta;
-import com.vendelote.entity.VentaLote;
 import com.vendelote.enums.EstadoLote;
 import com.vendelote.enums.EstadoSeparacion;
 import com.vendelote.enums.EstadoVenta;
 import com.vendelote.exception.NegocioException;
 import com.vendelote.repository.LoteRepository;
-import com.vendelote.repository.SeparacionRepository;
+import com.vendelote.repository.LoteVendedorProjection;
+import com.vendelote.repository.SeparacionLoteRepository;
 import com.vendelote.repository.UsuarioRepository;
 import com.vendelote.repository.VentaLoteRepository;
-import com.vendelote.repository.VentaRepository;
 import com.vendelote.security.TenantContext;
 
 import lombok.RequiredArgsConstructor;
@@ -58,12 +54,11 @@ public class LoteService {
     private final EmpresaService empresaService;
     private final ProyectoService proyectoService;
     private final SeparacionService separacionService;
-    private final VentaRepository ventaRepository;
-    private final SeparacionRepository separacionRepository;
+    private final SeparacionLoteRepository separacionLoteRepository;
     private final UsuarioRepository usuarioRepository;
     private final NotificacionService notificacionService;
 
-    @Transactional
+    @Transactional(readOnly = true)
     public List<Lote> listar(Integer idEmpresa, Integer idProyecto, String estado) {
         Integer idV = TenantContext.idVendedorRequerido();
         List<Lote> todos = loteRepository.findByIdVendedorOrderByFechaRegistroDesc(idV);
@@ -275,28 +270,27 @@ public class LoteService {
                 idVendedor, EstadoVenta.ACTIVA));
     }
 
-    /** Mapa idLote -> id del vendedor asociado (separación vigente o venta activa). */
+    /**
+     * Mapa idLote -> id del vendedor asociado (separación vigente o venta
+     * activa). Se consulta solo la proyección necesaria para no cargar todas
+     * las ventas/separaciones con sus colecciones.
+     */
     private Map<Integer, Integer> vendedoresPorLote(Integer idVendedor) {
         Map<Integer, Integer> mapa = new HashMap<>();
 
-        for (Separacion s : separacionRepository
-                .findByIdVendedorAndEstadoOrderByFechaRegistroDesc(
-                        idVendedor, EstadoSeparacion.RESERVADA)) {
-            Integer idAsoc = s.getIdVendedorAsociado();
+        for (LoteVendedorProjection p : separacionLoteRepository
+                .findVendedoresPorLote(idVendedor, EstadoSeparacion.RESERVADA)) {
+            Integer idAsoc = p.getIdVendedorAsociado();
             if (idAsoc != null && !idAsoc.equals(idVendedor)) {
-                for (SeparacionLote sl : s.getLotes()) {
-                    mapa.put(sl.getIdLote(), idAsoc);
-                }
+                mapa.put(p.getIdLote(), idAsoc);
             }
         }
 
-        for (Venta v : ventaRepository.findByIdVendedorOrderByFechaVentaDesc(idVendedor)) {
-            Integer idAsoc = v.getIdVendedorAsociado();
-            if (v.getEstado() == EstadoVenta.ACTIVA
-                    && idAsoc != null && !idAsoc.equals(idVendedor)) {
-                for (VentaLote vl : v.getLotes()) {
-                    mapa.put(vl.getIdLote(), idAsoc);
-                }
+        for (LoteVendedorProjection p : ventaLoteRepository
+                .findVendedoresPorLote(idVendedor, EstadoVenta.ACTIVA)) {
+            Integer idAsoc = p.getIdVendedorAsociado();
+            if (idAsoc != null && !idAsoc.equals(idVendedor)) {
+                mapa.put(p.getIdLote(), idAsoc);
             }
         }
 

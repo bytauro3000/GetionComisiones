@@ -23,4 +23,13 @@ public interface VentaLoteRepository extends JpaRepository<VentaLote, Integer> {
                                                    @Param("estado") EstadoVenta estado);
 
     List<VentaLote> findByVentaIn(List<Venta> ventas);
+
+    @Query("SELECT vl.idLote AS idLote, v.idVendedorAsociado AS idVendedorAsociado "
+            + "FROM VentaLote vl JOIN vl.venta v "
+            + "WHERE v.idVendedor = :idVendedor "
+            + "AND v.estado = :estado "
+            + "AND v.idVendedorAsociado IS NOT NULL")
+    List<LoteVendedorProjection> findVendedoresPorLote(
+            @Param("idVendedor") Integer idVendedor,
+            @Param("estado") EstadoVenta estado);
 }

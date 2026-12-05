@@ -629,13 +629,12 @@ CROSS JOIN (
 WHERE p.id_proyecto = 30010
   AND p.id_empresa = 2
   AND p.id_vendedor = 5
-  AND p.nombre = 'RESIDENCIAL PRUDENCIA ETAPA 4'
   AND NOT EXISTS (
       SELECT 1
       FROM lote l
       WHERE l.id_vendedor = p.id_vendedor
         AND l.id_empresa = p.id_empresa
-        AND l.proyecto = p.nombre
-        AND l.manzana = v.manzana
-        AND l.numero = v.numero
+        AND BINARY l.proyecto = BINARY p.nombre
+        AND BINARY l.manzana = BINARY v.manzana
+        AND BINARY l.numero = BINARY v.numero
   );

@@ -14,7 +14,6 @@ public class ClienteDTO {
     @Size(max = 20)
     private String tipoDocumento = "DNI";
 
-    @NotBlank(message = "El número de documento es obligatorio")
     @Size(max = 15)
     private String numDocumento;
 

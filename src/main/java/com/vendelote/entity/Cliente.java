@@ -56,7 +56,7 @@ public class Cliente implements TenantEntity {
     @Column(name = "tipo_documento", nullable = false, length = 20)
     private TipoDocumento tipoDocumento = TipoDocumento.DNI;
 
-    @Column(name = "num_documento", nullable = false, length = 15)
+    @Column(name = "num_documento", length = 15)
     private String numDocumento;
 
     @Column(name = "nombres", nullable = false, length = 120)

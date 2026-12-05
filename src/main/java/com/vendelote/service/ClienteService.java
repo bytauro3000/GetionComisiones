@@ -54,11 +54,11 @@ public class ClienteService {
     public Cliente crear(ClienteDTO dto) {
         Integer idV = TenantContext.idVendedorRequerido();
         TipoDocumento tipo = tipoDesde(dto.getTipoDocumento());
-        String doc = dto.getNumDocumento().trim();
+        String doc = normalizarDocumento(dto.getNumDocumento());
 
         validarDocumento(tipo, doc);
         Integer idAsociado = asociadoService.resolverAsociado(dto.getIdVendedorAsociado());
-        if (clienteRepository.existsByIdVendedorAndIdVendedorAsociadoAndNumDocumento(
+        if (doc != null && clienteRepository.existsByIdVendedorAndIdVendedorAsociadoAndNumDocumento(
                 idV, idAsociado, doc)) {
             throw new NegocioException("El cliente con documento " + doc + " ya está registrado");
         }
@@ -75,7 +75,7 @@ public class ClienteService {
     public Cliente editar(Integer id, ClienteDTO dto) {
         Cliente cliente = buscar(id);
         TipoDocumento tipo = tipoDesde(dto.getTipoDocumento());
-        String doc = dto.getNumDocumento().trim();
+        String doc = normalizarDocumento(dto.getNumDocumento());
 
         validarDocumento(tipo, doc);
         Integer idAsociado = cliente.getIdVendedorAsociado();
@@ -84,7 +84,7 @@ public class ClienteService {
         } else if (dto.getIdVendedorAsociado() != null) {
             idAsociado = asociadoService.resolverAsociado(dto.getIdVendedorAsociado());
         }
-        if (clienteRepository.existsByIdVendedorAndIdVendedorAsociadoAndNumDocumentoAndIdNot(
+        if (doc != null && clienteRepository.existsByIdVendedorAndIdVendedorAsociadoAndNumDocumentoAndIdNot(
                 cliente.getIdVendedor(), idAsociado, doc, cliente.getId())) {
             throw new NegocioException("El cliente con documento " + doc + " ya está registrado");
         }
@@ -161,7 +161,17 @@ public class ClienteService {
         }
     }
 
+    private String normalizarDocumento(String valor) {
+        if (valor == null || valor.isBlank()) {
+            return null;
+        }
+        return valor.trim();
+    }
+
     private void validarDocumento(TipoDocumento tipo, String doc) {
+        if (doc == null || doc.isBlank()) {
+            return;
+        }
         switch (tipo) {
             case DNI -> {
                 if (!doc.matches("\\d{8}")) {

@@ -76,6 +76,11 @@ public class Proyecto implements TenantEntity {
     @Column(name = "plano_public_token", length = 36)
     private String planoPublicToken;
 
+    /** Fecha/hora en que vence el enlace público del plano. */
+    @JsonIgnore
+    @Column(name = "plano_public_expira")
+    private LocalDateTime planoPublicExpira;
+
     @Enumerated(EnumType.STRING)
     @Column(name = "estado", nullable = false, length = 20)
     private EstadoProyecto estado = EstadoProyecto.ACTIVO;

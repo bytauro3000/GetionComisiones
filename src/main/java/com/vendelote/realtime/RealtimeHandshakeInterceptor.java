@@ -1,5 +1,7 @@
 package com.vendelote.realtime;
 
+import java.time.LocalDateTime;
+import java.time.ZoneId;
 import java.util.Map;
 
 import org.springframework.http.server.ServerHttpRequest;
@@ -22,6 +24,8 @@ import lombok.RequiredArgsConstructor;
 @RequiredArgsConstructor
 public class RealtimeHandshakeInterceptor implements HandshakeInterceptor {
 
+    private static final ZoneId LIMA = ZoneId.of("America/Lima");
+
     private final JwtUtil jwtUtil;
     private final ProyectoRepository proyectoRepository;
 
@@ -40,7 +44,10 @@ public class RealtimeHandshakeInterceptor implements HandshakeInterceptor {
         if (jwtUtil.isTokenValid(token)) {
             return true;
         }
-        return proyectoRepository.findByPlanoPublicToken(token).isPresent();
+        return proyectoRepository.findByPlanoPublicToken(token)
+                .map(proyecto -> proyecto.getPlanoPublicExpira() != null
+                        && LocalDateTime.now(LIMA).isBefore(proyecto.getPlanoPublicExpira()))
+                .orElse(false);
     }
 
     @Override

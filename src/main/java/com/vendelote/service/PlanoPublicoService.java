@@ -1,6 +1,8 @@
 package com.vendelote.service;
 
 import java.text.Normalizer;
+import java.time.LocalDateTime;
+import java.time.ZoneId;
 import java.util.List;
 import java.util.Locale;
 import java.util.Optional;
@@ -26,6 +28,8 @@ import lombok.RequiredArgsConstructor;
 @RequiredArgsConstructor
 public class PlanoPublicoService {
 
+    private static final ZoneId LIMA = ZoneId.of("America/Lima");
+
     private final ProyectoRepository proyectoRepository;
     private final LoteRepository loteRepository;
 
@@ -36,7 +40,13 @@ public class PlanoPublicoService {
         }
 
         return proyectoRepository.findByPlanoPublicToken(token.trim())
+                .filter(this::vigente)
                 .map(this::construir);
+    }
+
+    private boolean vigente(Proyecto proyecto) {
+        return proyecto.getPlanoPublicExpira() != null
+                && LocalDateTime.now(LIMA).isBefore(proyecto.getPlanoPublicExpira());
     }
 
     private PlanoPublicoDTO construir(Proyecto proyecto) {

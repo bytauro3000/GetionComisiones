@@ -5,6 +5,9 @@ import java.math.BigDecimal;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.Paths;
+import java.time.LocalDate;
+import java.time.LocalDateTime;
+import java.time.ZoneId;
 import java.util.List;
 import java.util.Locale;
 import java.util.Optional;
@@ -34,6 +37,7 @@ public class ProyectoService {
 
     private static final Set<String> EXTENSIONES = Set.of("jpg", "jpeg", "png", "webp", "pdf");
     private static final long MAX_BYTES = 10L * 1024 * 1024; // 10 MB
+    private static final ZoneId LIMA = ZoneId.of("America/Lima");
 
     private final ProyectoRepository proyectoRepository;
     private final LoteRepository loteRepository;
@@ -129,11 +133,25 @@ public class ProyectoService {
     @Transactional
     public String obtenerTokenPlanoPublico(Integer id) {
         Proyecto proyecto = buscar(id);
-        if (proyecto.getPlanoPublicToken() == null || proyecto.getPlanoPublicToken().isBlank()) {
+        LocalDateTime ahora = LocalDateTime.now(LIMA);
+        boolean vencido = proyecto.getPlanoPublicToken() == null
+                || proyecto.getPlanoPublicToken().isBlank()
+                || proyecto.getPlanoPublicExpira() == null
+                || !ahora.isBefore(proyecto.getPlanoPublicExpira());
+
+        if (vencido) {
             proyecto.setPlanoPublicToken(UUID.randomUUID().toString());
+            proyecto.setPlanoPublicExpira(proximaExpiracion(ahora));
             proyectoRepository.save(proyecto);
         }
         return proyecto.getPlanoPublicToken();
+    }
+
+    /** Próximo corte diario a las 05:00 de Lima. */
+    private LocalDateTime proximaExpiracion(LocalDateTime ahora) {
+        LocalDate hoy = ahora.toLocalDate();
+        LocalDateTime corteHoy = hoy.atTime(5, 0);
+        return ahora.isBefore(corteHoy) ? corteHoy : corteHoy.plusDays(1);
     }
 
     @Transactional

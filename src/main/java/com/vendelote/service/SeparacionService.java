@@ -45,13 +45,16 @@ import lombok.RequiredArgsConstructor;
  *
  * Reglas:
  * - Un recibo agrupa uno o varios lotes y tiene un monto único (editable).
- * - Máximo un mes de vigencia.
+ * - Vigencia máxima: un mes más 15 días de margen de oficina.
  * - Al registrar la venta, si incluye todos los lotes del recibo, se convierte
  *   en CONVERTIDA y su monto se aplica a la inicial del contrato.
  */
 @Service
 @RequiredArgsConstructor
 public class SeparacionService {
+
+    /** Un mes calendario más 15 días de margen para la oficina. */
+    private static final int MAX_DIAS_VIGENCIA = 46;
 
     private final SeparacionRepository separacionRepository;
     private final SeparacionLoteRepository separacionLoteRepository;
@@ -110,8 +113,8 @@ public class SeparacionService {
         if (fechaVence.isBefore(fechaSeparacion)) {
             throw new NegocioException("La fecha de vencimiento no puede ser anterior a la separación");
         }
-        if (fechaVence.isAfter(fechaSeparacion.plusDays(31))) {
-            throw new NegocioException("La separación no puede superar un mes de vigencia");
+        if (fechaVence.isAfter(fechaSeparacion.plusDays(MAX_DIAS_VIGENCIA))) {
+            throw new NegocioException("La separación no puede superar un mes y 15 días de vigencia");
         }
 
         List<SeparacionLoteCrearDTO> lineas = dto.getLotes();
@@ -263,8 +266,8 @@ public class SeparacionService {
         if (fechaVence.isBefore(fechaSeparacion)) {
             throw new NegocioException("La fecha de vencimiento no puede ser anterior a la separación");
         }
-        if (fechaVence.isAfter(fechaSeparacion.plusDays(31))) {
-            throw new NegocioException("La separación no puede superar un mes de vigencia");
+        if (fechaVence.isAfter(fechaSeparacion.plusDays(MAX_DIAS_VIGENCIA))) {
+            throw new NegocioException("La separación no puede superar un mes y 15 días de vigencia");
         }
 
         s.setFechaSeparacion(fechaSeparacion);

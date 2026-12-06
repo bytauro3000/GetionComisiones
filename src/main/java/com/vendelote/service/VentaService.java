@@ -243,7 +243,7 @@ public class VentaService {
         if (requiereAprobacion) {
             notificar(guardada, "VENTA_PENDIENTE", "Venta pendiente de aprobación",
                     "Un vendedor asociado registró una venta pendiente de tu aprobación: "
-                            + etiquetaLotes(lotes) + ".");
+                            + detalleVenta(lotes) + ".");
             return detalle(guardada.getId());
         }
 
@@ -263,7 +263,7 @@ public class VentaService {
         }
 
         notificar(guardada, "VENTA_CREADA", "Nueva venta",
-                "Se registró una venta de " + etiquetaLotes(lotes)
+                "Se registró una venta " + detalleVenta(lotes)
                         + " por USD " + guardada.getPrecioVenta() + ".");
 
         return detalle(guardada.getId());
@@ -306,7 +306,7 @@ public class VentaService {
             ventaRepository.save(venta);
         }
         notificar(venta, "VENTA_APROBADA", "Venta aprobada",
-                "Se aprobó la venta de " + etiquetaLotes(lotes) + ".");
+                "Se aprobó la venta " + detalleVenta(lotes) + ".");
         return detalle(venta.getId());
     }
 
@@ -362,20 +362,35 @@ public class VentaService {
         }
 
         // Liberar los lotes que esta venta había marcado como vendidos.
+        List<Lote> lotesVenta = new ArrayList<>();
         for (VentaLote ventaLote : venta.getLotes()) {
             Lote lote = loteRepository
                     .findByIdAndIdVendedor(ventaLote.getIdLote(), idV).orElse(null);
-            if (lote != null && lote.getEstado() == EstadoLote.VENDIDO) {
-                lote.setEstado(EstadoLote.DISPONIBLE);
-                loteRepository.save(lote);
+            if (lote != null) {
+                lotesVenta.add(lote);
+                if (lote.getEstado() == EstadoLote.VENDIDO) {
+                    lote.setEstado(EstadoLote.DISPONIBLE);
+                    loteRepository.save(lote);
+                }
             }
         }
 
         notificar(venta, "VENTA_ELIMINADA", "Venta eliminada",
-                "Se eliminó la venta #" + venta.getId()
-                        + " y sus lotes volvieron a estar disponibles.");
+                "Se eliminó la venta " + detalleVenta(lotesVenta)
+                        + ". Los lotes volvieron a estar disponibles.");
 
         ventaRepository.delete(venta);
+    }
+
+    /** Detalle del vendedor/programa de los lotes para las notificaciones. */
+    private String detalleVenta(List<Lote> lotes) {
+        String programas = lotes.stream()
+                .map(Lote::getProyecto)
+                .filter(p -> p != null && !p.isBlank())
+                .distinct()
+                .collect(Collectors.joining(", "));
+        return (programas.isBlank() ? "" : "del programa " + programas + " ")
+                + etiquetaLotes(lotes);
     }
 
     private void notificar(Venta venta, String tipo, String titulo, String mensaje) {
@@ -437,16 +452,20 @@ public class VentaService {
         ventaRepository.save(venta);
 
         // Libera TODOS los lotes de la venta agrupada
+        List<Lote> lotesVenta = new ArrayList<>();
         for (Integer idLote : venta.getLotes().stream().map(VentaLote::getIdLote).toList()) {
             Lote lote = loteRepository.findByIdAndIdVendedor(idLote, venta.getIdVendedor()).orElse(null);
-            if (lote != null && lote.getEstado() == EstadoLote.VENDIDO) {
-                lote.setEstado(EstadoLote.DISPONIBLE);
-                loteRepository.save(lote);
+            if (lote != null) {
+                lotesVenta.add(lote);
+                if (lote.getEstado() == EstadoLote.VENDIDO) {
+                    lote.setEstado(EstadoLote.DISPONIBLE);
+                    loteRepository.save(lote);
+                }
             }
         }
         notificar(venta, "VENTA_ANULADA", "Venta anulada",
-                "Se anuló la venta #" + venta.getId()
-                        + " y sus lotes volvieron a estar disponibles.");
+                "Se anuló la venta " + detalleVenta(lotesVenta)
+                        + ". Los lotes volvieron a estar disponibles.");
         return detalle(venta.getId());
     }
 

@@ -199,9 +199,15 @@ public class SeparacionService {
         String detalle = s.getLotes().stream()
                 .map(l -> "Mz." + l.getManzana() + " Lt." + l.getNumero())
                 .collect(java.util.stream.Collectors.joining(", "));
+        String programas = s.getLotes().stream()
+                .map(SeparacionLote::getPrograma)
+                .filter(p -> p != null && !p.isBlank())
+                .distinct()
+                .collect(java.util.stream.Collectors.joining(", "));
         String simbolo = "PEN".equalsIgnoreCase(s.getMoneda()) ? "S/" : "USD";
-        String mensaje = "Se registró la separación " + s.getNumero() + " (" + detalle
-                + ") por " + simbolo + " " + s.getMonto() + ".";
+        String mensaje = "Se registró la separación " + s.getNumero()
+                + (programas.isBlank() ? "" : " del programa " + programas)
+                + " (" + detalle + ") por " + simbolo + " " + s.getMonto() + ".";
         notificacionService.crear(s.getIdVendedor(), "SEPARACION_CREADA",
                 "Nueva separación", mensaje, s.getId(), "SEP_CREADO:" + s.getId());
     }
@@ -242,10 +248,16 @@ public class SeparacionService {
         String detalle = separacion.getLotes().stream()
                 .map(l -> "Mz." + l.getManzana() + " Lt." + l.getNumero())
                 .collect(java.util.stream.Collectors.joining(", "));
+        String programas = separacion.getLotes().stream()
+                .map(SeparacionLote::getPrograma)
+                .filter(p -> p != null && !p.isBlank())
+                .distinct()
+                .collect(java.util.stream.Collectors.joining(", "));
         notificacionService.crear(separacion.getIdVendedor(), "SEPARACION_ANULADA",
                 "Separación anulada",
-                "Se anuló la separación " + separacion.getNumero() + " (" + detalle
-                        + "). Los lotes volvieron a estar disponibles.",
+                "Se anuló la separación " + separacion.getNumero()
+                        + (programas.isBlank() ? "" : " del programa " + programas)
+                        + " (" + detalle + "). Los lotes volvieron a estar disponibles.",
                 separacion.getId(), "SEP_ANULADA:" + separacion.getId());
     }
 
@@ -307,7 +319,10 @@ public class SeparacionService {
         separacionRepository.save(separacion);
 
         String etiqueta = linea != null
-                ? "Mz." + linea.getManzana() + " Lt." + linea.getNumero() : "lote " + idLote;
+                ? (linea.getPrograma() != null && !linea.getPrograma().isBlank()
+                        ? linea.getPrograma() + " " : "")
+                        + "Mz." + linea.getManzana() + " Lt." + linea.getNumero()
+                : "lote " + idLote;
         notificacionService.crear(idV, "LOTE_LIBERADO", "Lote liberado",
                 "Se liberó el lote " + etiqueta + " de la separación "
                         + separacion.getNumero() + ".",

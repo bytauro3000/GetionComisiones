@@ -179,27 +179,29 @@ public class LiquidacionSocioService {
                 continue;
             }
             BigDecimal socioSubtotal = BigDecimal.ZERO;
+            BigDecimal totalAplicado = BigDecimal.ZERO;
             for (ComprobantePago cp : comprobantePagoRepository
                     .findByIdComprobanteAndIdVendedor(comp.getId(), idV)) {
-                BigDecimal share = sharePorPago.get(cp.getIdPago());
-                if (share == null) {
-                    continue;
-                }
                 PagoComision pago = pagosPorId.get(cp.getIdPago());
                 BigDecimal pagoMonto = pago != null && pago.getMonto() != null
                         ? pago.getMonto() : BigDecimal.ZERO;
-                if (pagoMonto.signum() <= 0) {
-                    continue;
-                }
                 BigDecimal aplicado = cp.getMontoAplicado() != null
                         ? cp.getMontoAplicado() : pagoMonto;
+                if (aplicado.signum() > 0) {
+                    totalAplicado = totalAplicado.add(aplicado);
+                }
+                BigDecimal share = sharePorPago.get(cp.getIdPago());
+                if (share == null || pagoMonto.signum() <= 0 || aplicado.signum() <= 0) {
+                    continue;
+                }
                 socioSubtotal = socioSubtotal.add(
                         share.multiply(aplicado).divide(pagoMonto, 2, RoundingMode.HALF_UP));
             }
-            if (socioSubtotal.signum() <= 0) {
+            if (socioSubtotal.signum() <= 0 || totalAplicado.signum() <= 0) {
                 continue;
             }
-            BigDecimal ratio = socioSubtotal.divide(comp.getSubtotal(), 6, RoundingMode.HALF_UP);
+            // Proporción del socio sobre el total facturado (los montos ya incluyen IGV).
+            BigDecimal ratio = socioSubtotal.divide(totalAplicado, 6, RoundingMode.HALF_UP);
             if (ratio.compareTo(BigDecimal.ONE) > 0) {
                 ratio = BigDecimal.ONE;
             }

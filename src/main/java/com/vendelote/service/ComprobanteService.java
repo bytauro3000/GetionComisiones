@@ -179,15 +179,18 @@ public class ComprobanteService {
             throw new NegocioException("Seleccione al menos un pago cobrado");
         }
 
-        BigDecimal subtotal = pagos.stream()
+        // El monto de la comisión YA incluye IGV: el total es la suma de pagos
+        // y el subtotal/IGV se desagregan (total = subtotal + IGV).
+        BigDecimal total = pagos.stream()
                 .map(PagoComision::getMonto)
                 .reduce(BigDecimal.ZERO, BigDecimal::add)
                 .setScale(2, RoundingMode.HALF_UP);
-        if (subtotal.signum() <= 0) {
+        if (total.signum() <= 0) {
             throw new NegocioException("El total a facturar debe ser mayor a 0");
         }
-        BigDecimal igv = subtotal.multiply(PORCENTAJE_IGV).divide(CIEN, 2, RoundingMode.HALF_UP);
-        BigDecimal total = subtotal.add(igv);
+        BigDecimal subtotal = total.multiply(CIEN)
+                .divide(PORCENTAJE_IGV.add(CIEN), 2, RoundingMode.HALF_UP);
+        BigDecimal igv = total.subtract(subtotal);
 
         // ── Líneas agrupadas por lote + concepto automático ──
         Map<Integer, List<PagoComision>> porLote = pagos.stream()
@@ -259,9 +262,8 @@ public class ComprobanteService {
             item.put("descripcion", linea.descripcion());
             item.put("unidad", "ZZ"); // servicios (UN/CEFACT)
             item.put("cantidad", 1);
-            // precio_unitario CON IGV (regla de la API): sin IGV × 1.18
-            item.put("precio_unitario",
-                    linea.monto().multiply(PORCENTAJE_IGV.add(CIEN)).divide(CIEN, 2, RoundingMode.HALF_UP));
+            // precio_unitario CON IGV: el monto de la comisión ya lo incluye.
+            item.put("precio_unitario", linea.monto().setScale(2, RoundingMode.HALF_UP));
             item.put("tip_afe_igv", "10");
             item.put("porcentaje_igv", 18);
             items.add(item);
@@ -313,7 +315,9 @@ public class ComprobanteService {
             detalle.setIdComprobante(guardado.getId());
             detalle.setCantidad(BigDecimal.ONE);
             detalle.setDescripcion(linea.descripcion());
-            detalle.setMonto(linea.monto());
+            // Se guarda el monto de línea SIN IGV (el IGV va al total).
+            detalle.setMonto(linea.monto().multiply(CIEN)
+                    .divide(PORCENTAJE_IGV.add(CIEN), 2, RoundingMode.HALF_UP));
             detalleRepository.save(detalle);
         }
         for (PagoComision pago : pagos) {

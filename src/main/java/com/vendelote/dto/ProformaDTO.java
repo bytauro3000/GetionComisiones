@@ -30,7 +30,7 @@ public class ProformaDTO {
     private String observaciones;
 
     /** Imagen (data URL base64) del plano con los lotes cotizados resaltados. */
-    @Size(max = 12_000_000, message = "La imagen del plano es demasiado grande")
+    @Size(max = 16_000_000, message = "La imagen del plano es demasiado grande")
     private String planoImagen;
 
     /** Solo informativo en respuesta; el estado se cambia vía PATCH. */

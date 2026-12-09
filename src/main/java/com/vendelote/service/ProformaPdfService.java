@@ -7,6 +7,7 @@ import java.math.BigDecimal;
 import java.math.RoundingMode;
 import java.net.URL;
 import java.net.URLConnection;
+import java.util.Base64;
 import java.text.DecimalFormat;
 import java.text.DecimalFormatSymbols;
 import java.time.format.DateTimeFormatter;
@@ -38,7 +39,9 @@ import com.vendelote.entity.Proforma;
 import com.vendelote.entity.ProformaDetalle;
 import com.vendelote.entity.Usuario;
 import com.vendelote.exception.NegocioException;
+import com.vendelote.entity.ProformaPlano;
 import com.vendelote.repository.ClienteRepository;
+import com.vendelote.repository.ProformaPlanoRepository;
 import com.vendelote.repository.UsuarioRepository;
 
 import lombok.RequiredArgsConstructor;
@@ -81,6 +84,7 @@ public class ProformaPdfService {
 
     private final UsuarioRepository usuarioRepository;
     private final ClienteRepository clienteRepository;
+    private final ProformaPlanoRepository proformaPlanoRepository;
 
     public byte[] generar(Proforma p) {
         Integer idV = p.getIdVendedor();
@@ -96,7 +100,8 @@ public class ProformaPdfService {
         try (ByteArrayOutputStream out = new ByteArrayOutputStream()) {
             Document doc = new Document(PageSize.A4, 40, 40, 190, 100);
             PdfWriter writer = PdfWriter.getInstance(doc, out);
-            configurarFondo(writer);
+            int[] paginaSinFondo = { -1 };
+            configurarFondo(writer, paginaSinFondo);
             doc.open();
 
             BigDecimal tipoCambio = p.getTipoCambio();
@@ -253,6 +258,12 @@ public class ProformaPdfService {
                 doc.add(new Paragraph(p.getObservaciones(), normal));
             }
 
+            String planoImagen = proformaPlanoRepository.findById(p.getId())
+                    .map(ProformaPlano::getImagen).orElse(null);
+            if (planoImagen != null && !planoImagen.isBlank()) {
+                agregarPaginaPlano(doc, writer, planoImagen, paginaSinFondo);
+            }
+
             doc.close();
             return out.toByteArray();
         } catch (Exception e) {
@@ -340,7 +351,7 @@ public class ProformaPdfService {
         cb.restoreState();
     }
 
-    private void configurarFondo(PdfWriter writer) {
+    private void configurarFondo(PdfWriter writer, int[] paginaSinFondo) {
         byte[] data = fondoBytes();
         if (data == null) {
             return;
@@ -349,6 +360,9 @@ public class ProformaPdfService {
             @Override
             public void onStartPage(PdfWriter w, Document d) {
                 try {
+                    if (w.getPageNumber() == paginaSinFondo[0]) {
+                        return;
+                    }
                     Image image = Image.getInstance(data);
                     float pageWidth = d.getPageSize().getWidth();
                     float pageHeight = d.getPageSize().getHeight();
@@ -361,6 +375,45 @@ public class ProformaPdfService {
                 }
             }
         });
+    }
+
+    /** Página 2 (o siguiente): plano con lotes cotizados, sin el fondo corporativo. */
+    private void agregarPaginaPlano(Document doc, PdfWriter writer, String dataUrl,
+                                    int[] paginaSinFondo) {
+        byte[] data = decodificarImagen(dataUrl);
+        if (data == null || data.length == 0) {
+            return;
+        }
+        try {
+            Image image = Image.getInstance(data);
+            paginaSinFondo[0] = writer.getPageNumber() + 1;
+            doc.newPage();
+            float pageWidth = doc.getPageSize().getWidth();
+            float pageHeight = doc.getPageSize().getHeight();
+            float margen = 24f;
+            image.scaleToFit(pageWidth - margen * 2, pageHeight - margen * 2);
+            image.setAbsolutePosition(
+                    (pageWidth - image.getScaledWidth()) / 2,
+                    (pageHeight - image.getScaledHeight()) / 2);
+            writer.getDirectContent().addImage(image);
+        } catch (Exception ignored) {
+        }
+    }
+
+    private byte[] decodificarImagen(String dataUrl) {
+        if (dataUrl == null || dataUrl.isBlank()) {
+            return null;
+        }
+        String valor = dataUrl.trim();
+        int coma = valor.indexOf(',');
+        if (valor.startsWith("data:") && coma > 0) {
+            valor = valor.substring(coma + 1);
+        }
+        try {
+            return Base64.getDecoder().decode(valor);
+        } catch (IllegalArgumentException e) {
+            return null;
+        }
     }
 
     private byte[] fondoBytes() {

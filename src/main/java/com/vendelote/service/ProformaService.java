@@ -29,6 +29,8 @@ import com.vendelote.exception.NegocioException;
 import com.vendelote.repository.ClienteRepository;
 import com.vendelote.repository.EmpresaRepository;
 import com.vendelote.repository.LoteRepository;
+import com.vendelote.entity.ProformaPlano;
+import com.vendelote.repository.ProformaPlanoRepository;
 import com.vendelote.repository.ProformaRepository;
 import com.vendelote.repository.SecuenciaProformaRepository;
 import com.vendelote.security.TenantContext;
@@ -48,6 +50,7 @@ import lombok.RequiredArgsConstructor;
 public class ProformaService {
 
     private final ProformaRepository proformaRepository;
+    private final ProformaPlanoRepository proformaPlanoRepository;
     private final SecuenciaProformaRepository secuenciaRepository;
     private final LoteRepository loteRepository;
     private final ClienteRepository clienteRepository;
@@ -116,7 +119,9 @@ public class ProformaService {
         proforma.setObservaciones(limpiar(dto.getObservaciones()));
         aplicarDetalles(proforma, dto, idV); // valida lotes ANTES de consumir correlativo
         proforma.setNumero(siguienteNumero(idV, LocalDate.now().getYear()));
-        return proformaRepository.save(proforma);
+        Proforma guardada = proformaRepository.save(proforma);
+        guardarPlano(guardada.getId(), dto.getPlanoImagen());
+        return guardada;
     }
 
     @Transactional
@@ -143,7 +148,30 @@ public class ProformaService {
         proforma.setTipoCambio(resolverTipoCambio(dto.getTipoCambio()));
         proforma.setObservaciones(limpiar(dto.getObservaciones()));
         aplicarDetalles(proforma, dto, idV); // orphanRemoval: reemplaza los detalles
-        return proformaRepository.save(proforma);
+        Proforma guardada = proformaRepository.save(proforma);
+        guardarPlano(guardada.getId(), dto.getPlanoImagen());
+        return guardada;
+    }
+
+    /** Guarda (o reemplaza) la imagen del plano de una proforma. */
+    private void guardarPlano(Integer idProforma, String dataUrl) {
+        String imagen = limpiarPlano(dataUrl);
+        if (imagen == null || idProforma == null) {
+            return;
+        }
+        ProformaPlano plano = new ProformaPlano();
+        plano.setIdProforma(idProforma);
+        plano.setImagen(imagen);
+        proformaPlanoRepository.save(plano);
+    }
+
+    /** Solo acepta data URLs de imagen; evita guardar contenido arbitrario. */
+    private String limpiarPlano(String plano) {
+        if (plano == null) {
+            return null;
+        }
+        String valor = plano.trim();
+        return valor.startsWith("data:image/") ? valor : null;
     }
 
     private BigDecimal resolverTipoCambio(BigDecimal solicitado) {
@@ -159,7 +187,9 @@ public class ProformaService {
 
     @Transactional
     public void eliminar(Integer id) {
-        proformaRepository.delete(buscar(id));
+        Proforma proforma = buscar(id);
+        proformaPlanoRepository.findById(id).ifPresent(proformaPlanoRepository::delete);
+        proformaRepository.delete(proforma);
     }
 
     /** EMITIDA → ACEPTADA/ANULADA; ACEPTADA → ANULADA. ANULADA es terminal. */

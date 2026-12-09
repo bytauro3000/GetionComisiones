@@ -33,6 +33,7 @@ import com.vendelote.repository.IntegracionSunatRepository;
 import com.vendelote.repository.LoteRepository;
 import com.vendelote.repository.PagoComisionRepository;
 import com.vendelote.repository.ParametroComisionRepository;
+import com.vendelote.repository.ProformaPlanoRepository;
 import com.vendelote.repository.ProformaRepository;
 import com.vendelote.repository.SecuenciaProformaRepository;
 import com.vendelote.repository.ProyectoRepository;
@@ -65,6 +66,7 @@ public class UsuarioServiceImpl implements UserDetailsService, UsuarioService {
     private final DetalleComprobanteRepository detalleComprobanteRepository;
     private final ComprobanteRepository comprobanteRepository;
     private final ProformaRepository proformaRepository;
+    private final ProformaPlanoRepository proformaPlanoRepository;
     private final SecuenciaProformaRepository secuenciaProformaRepository;
     private final VentaRepository ventaRepository;
     private final LoteRepository loteRepository;
@@ -326,6 +328,7 @@ public class UsuarioServiceImpl implements UserDetailsService, UsuarioService {
         comprobanteRepository.deleteByIdVendedor(v);
 
         // 3) Proformas (JPA borra en cascada sus detalles)
+        proformaPlanoRepository.deleteByIdVendedor(v);
         proformaRepository.deleteByIdVendedor(v);
         secuenciaProformaRepository.deleteByIdVendedor(v);
 

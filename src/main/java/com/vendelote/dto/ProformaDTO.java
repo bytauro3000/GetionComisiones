@@ -29,6 +29,10 @@ public class ProformaDTO {
     @Size(max = 500, message = "Las observaciones no pueden superar 500 caracteres")
     private String observaciones;
 
+    /** Imagen (data URL base64) del plano con los lotes cotizados resaltados. */
+    @Size(max = 8_000_000, message = "La imagen del plano es demasiado grande")
+    private String planoImagen;
+
     /** Solo informativo en respuesta; el estado se cambia vía PATCH. */
     @Pattern(regexp = "EMITIDA|ACEPTADA|ANULADA", message = "Estado no válido")
     private String estado;

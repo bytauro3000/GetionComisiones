@@ -6,5 +6,7 @@ public enum EstadoSeparacion {
     /** Se concretó en una venta. */
     CONVERTIDA,
     /** Se liberó/anuló: los lotes volvieron a DISPONIBLE. */
-    ANULADA
+    ANULADA,
+    /** Venció el plazo: los lotes volvieron a DISPONIBLE automáticamente. */
+    VENCIDA
 }

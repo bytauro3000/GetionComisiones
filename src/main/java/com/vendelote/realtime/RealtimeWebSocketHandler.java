@@ -1,6 +1,8 @@
 package com.vendelote.realtime;
 
 import java.io.IOException;
+import java.util.LinkedHashMap;
+import java.util.Map;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.atomic.AtomicLong;
@@ -11,18 +13,25 @@ import org.springframework.web.socket.TextMessage;
 import org.springframework.web.socket.WebSocketSession;
 import org.springframework.web.socket.handler.TextWebSocketHandler;
 
+import com.fasterxml.jackson.core.JsonProcessingException;
+import com.fasterxml.jackson.databind.ObjectMapper;
+
+import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 
 /**
- * Canal WebSocket único para avisos de cambios. No envía datos de negocio:
- * solo notifica que algo cambió para que el frontend recargue su vista.
+ * Canal WebSocket único para avisos de cambios. Normalmente solo notifica que
+ * algo cambió; para eventos concretos (p. ej. una separación vencida) puede
+ * incluir un mensaje breve para mostrar un toast global.
  */
 @Slf4j
 @Component
+@RequiredArgsConstructor
 public class RealtimeWebSocketHandler extends TextWebSocketHandler {
 
     private final Set<WebSocketSession> sesiones = ConcurrentHashMap.newKeySet();
     private final AtomicLong version = new AtomicLong();
+    private final ObjectMapper objectMapper;
 
     @Override
     public void afterConnectionEstablished(WebSocketSession session) {
@@ -47,8 +56,36 @@ public class RealtimeWebSocketHandler extends TextWebSocketHandler {
 
     /** Avisa a todas las vistas internas y enlaces públicos conectados. */
     public void broadcastDataChanged() {
-        long v = version.incrementAndGet();
-        String payload = "{\"type\":\"data-changed\",\"version\":" + v + "}";
+        Map<String, Object> payload = new LinkedHashMap<>();
+        payload.put("type", "data-changed");
+        payload.put("version", version.incrementAndGet());
+        broadcast(toJson(payload));
+    }
+
+    /**
+     * Avisa un evento de negocio concreto. El frontend lo usa para mostrar un
+     * toast global y recargar la vista afectada.
+     */
+    public void broadcastUpdate(String entity, String action, String message) {
+        Map<String, Object> payload = new LinkedHashMap<>();
+        payload.put("type", "update");
+        payload.put("entity", entity);
+        payload.put("action", action);
+        payload.put("message", message == null ? "" : message);
+        payload.put("version", version.incrementAndGet());
+        broadcast(toJson(payload));
+    }
+
+    private String toJson(Map<String, Object> payload) {
+        try {
+            return objectMapper.writeValueAsString(payload);
+        } catch (JsonProcessingException e) {
+            log.warn("No se pudo serializar el aviso WebSocket", e);
+            return "{\"type\":\"data-changed\",\"version\":" + version.incrementAndGet() + "}";
+        }
+    }
+
+    private void broadcast(String payload) {
         for (WebSocketSession session : sesiones) {
             try {
                 enviar(session, payload);

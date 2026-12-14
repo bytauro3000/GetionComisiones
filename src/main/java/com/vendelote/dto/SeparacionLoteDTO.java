@@ -7,6 +7,7 @@ public record SeparacionLoteDTO(
         Integer idLote,
         String empresaNombre,
         String programa,
+        String nombrePrograma,
         String manzana,
         String numero,
         BigDecimal areaM2,

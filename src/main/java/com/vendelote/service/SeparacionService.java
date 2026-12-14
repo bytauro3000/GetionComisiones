@@ -71,7 +71,8 @@ public class SeparacionService {
         Integer idAsociado = TenantContext.esAsociado()
                 ? TenantContext.idUsuarioActual() : null;
         return separacionRepository
-                .findByIdVendedorAndEstadoOrderByFechaRegistroDesc(idV, EstadoSeparacion.RESERVADA)
+                .findByIdVendedorAndEstadoInOrderByFechaRegistroDesc(
+                        idV, List.of(EstadoSeparacion.RESERVADA, EstadoSeparacion.VENCIDA))
                 .stream()
                 .filter(s -> idAsociado == null || idAsociado.equals(s.getIdVendedorAsociado()))
                 .map(this::toDTO).toList();
@@ -471,9 +472,9 @@ public class SeparacionService {
 
     private SeparacionDTO toDTO(Separacion s) {
         List<SeparacionLoteDTO> lotes = s.getLotes().stream().map(l -> new SeparacionLoteDTO(
-                l.getIdLote(), l.getEmpresaNombre(), l.getPrograma(), l.getManzana(),
-                l.getNumero(), l.getAreaM2(), l.getPrecioM2(), l.getPrecio(),
-                l.getInicial(), l.getNumCuotas())).toList();
+                l.getIdLote(), l.getEmpresaNombre(), l.getPrograma(), l.getPrograma(),
+                l.getManzana(), l.getNumero(), l.getAreaM2(), l.getPrecioM2(),
+                l.getPrecio(), l.getInicial(), l.getNumCuotas())).toList();
         return new SeparacionDTO(
                 s.getId(), s.getNumero(), s.getFechaSeparacion(), s.getFechaVence(),
                 s.getClienteNombres(), s.getClienteDocumento(), s.getClienteTelefono(),

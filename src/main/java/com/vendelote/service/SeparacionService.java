@@ -262,7 +262,7 @@ public class SeparacionService {
                 separacion.getId(), "SEP_ANULADA:" + separacion.getId());
     }
 
-    /** Edita la cabecera de una separación (vendedor, cliente, fechas, monto, nota). */
+    /** Edita la cabecera y las condiciones de los lotes de una separación. */
     @Transactional
     public SeparacionDTO editar(Integer id, SeparacionEditarDTO dto) {
         if (!TenantContext.esVendedorJefe()) {
@@ -294,8 +294,40 @@ public class SeparacionService {
         s.setNota(limpiar(dto.getNota()));
         s.setAjena(dto.isAjena());
         s.setIdVendedorAsociado(resolverVendedor(dto.getIdVendedorAsociado()));
+        actualizarCondicionesLotes(s, dto.getLotes());
 
         return toDTO(separacionRepository.save(s));
+    }
+
+    /** Actualiza solo inicial y letras de los lotes del propio recibo. */
+    private void actualizarCondicionesLotes(
+            Separacion separacion, List<SeparacionLoteCrearDTO> lineas) {
+        if (lineas == null || lineas.isEmpty()) {
+            return;
+        }
+        for (SeparacionLoteCrearDTO item : lineas) {
+            if (item.getIdLote() == null) {
+                continue;
+            }
+            SeparacionLote linea = separacion.getLotes().stream()
+                    .filter(l -> item.getIdLote().equals(l.getIdLote()))
+                    .findFirst()
+                    .orElseThrow(() -> new NegocioException(
+                            "El lote indicado no pertenece a esta separación"));
+
+            if (item.getInicial() != null) {
+                if (linea.getPrecio() != null
+                        && item.getInicial().compareTo(linea.getPrecio()) > 0) {
+                    throw new NegocioException("La inicial del lote Mz."
+                            + linea.getManzana() + " Lt." + linea.getNumero()
+                            + " no puede superar su precio");
+                }
+                linea.setInicial(item.getInicial());
+            }
+            if (item.getNumCuotas() != null) {
+                linea.setNumCuotas(item.getNumCuotas());
+            }
+        }
     }
 
     /** Libera un lote individual (página de Lotes). */

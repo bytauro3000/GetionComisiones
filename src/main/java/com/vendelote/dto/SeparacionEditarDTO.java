@@ -2,13 +2,15 @@ package com.vendelote.dto;
 
 import java.math.BigDecimal;
 import java.time.LocalDate;
+import java.util.List;
 
+import jakarta.validation.Valid;
 import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.PositiveOrZero;
 import jakarta.validation.constraints.Size;
 import lombok.Data;
 
-/** Edición de los datos de cabecera de una separación (no cambia sus lotes). */
+/** Edición de una separación: cabecera e inicial/letras de sus lotes. */
 @Data
 public class SeparacionEditarDTO {
 
@@ -44,4 +46,8 @@ public class SeparacionEditarDTO {
 
     /** Vendedor asociado (opcional). Null = vendedor jefe. */
     private Integer idVendedorAsociado;
+
+    /** Inicial y letras por lote; no permite cambiar los lotes del recibo. */
+    @Valid
+    private List<SeparacionLoteCrearDTO> lotes;
 }

@@ -18,7 +18,7 @@ update lote l
 join separacion_lote sl on sl.id_lote = l.id_lote
 join separacion s on s.id_separacion = sl.id_separacion
 set l.separacion_ajena = 1,
-    l.fecha_vince_separacion = null,
+    l.fecha_vence_separacion = null,
     l.monto_separacion = null,
     l.cliente_separacion = null,
     l.nota_separacion = null

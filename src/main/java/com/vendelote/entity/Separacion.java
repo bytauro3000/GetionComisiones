@@ -64,7 +64,8 @@ public class Separacion implements TenantEntity {
     @Column(name = "fecha_separacion", nullable = false)
     private LocalDate fechaSeparacion;
 
-    @Column(name = "fecha_vence", nullable = false)
+    /** Null en separaciones externas: la oficina libera el lote. */
+    @Column(name = "fecha_vence")
     private LocalDate fechaVence;
 
     @Column(name = "cliente_nombres", length = 150)

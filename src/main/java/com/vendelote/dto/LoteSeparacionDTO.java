@@ -4,7 +4,6 @@ import java.math.BigDecimal;
 import java.time.LocalDate;
 
 import jakarta.validation.constraints.DecimalMin;
-import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.PositiveOrZero;
 import jakarta.validation.constraints.Size;
 import lombok.Data;
@@ -18,8 +17,7 @@ import lombok.Data;
 @Data
 public class LoteSeparacionDTO {
 
-    /** Fecha de vencimiento de la separación. */
-    @NotNull(message = "Debe indicar la fecha de vencimiento")
+    /** Fecha de vencimiento; null si la separación es externa. */
     private LocalDate fechaVence;
 
     /** Monto pagado por la separación (opcional). */

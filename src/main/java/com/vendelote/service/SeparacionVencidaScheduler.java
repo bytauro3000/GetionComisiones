@@ -47,7 +47,8 @@ public class SeparacionVencidaScheduler {
     public void liberarSeparacionesVencidas() {
         LocalDate hoy = LocalDate.now(LIMA);
         List<Separacion> vencidas = separacionRepository
-                .findByEstadoAndFechaVenceBefore(EstadoSeparacion.RESERVADA, hoy);
+                .findByEstadoAndAjenaFalseAndFechaVenceBefore(
+                        EstadoSeparacion.RESERVADA, hoy);
 
         if (vencidas.isEmpty()) {
             return;

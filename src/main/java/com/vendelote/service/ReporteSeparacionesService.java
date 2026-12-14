@@ -121,14 +121,16 @@ public class ReporteSeparacionesService {
                 continue;
             }
 
-            String vendedor = nombreUsuario(usuarios.get(
-                    separacion.getIdVendedorAsociado() != null
-                            ? separacion.getIdVendedorAsociado() : idV));
-            int dias = separacion.getFechaVence() == null ? 0
+            String vendedor = separacion.isAjena()
+                    ? "Vendedor externo"
+                    : nombreUsuario(usuarios.get(
+                            separacion.getIdVendedorAsociado() != null
+                                    ? separacion.getIdVendedorAsociado() : idV));
+            Integer dias = separacion.getFechaVence() == null ? null
                     : (int) ChronoUnit.DAYS.between(hoy, separacion.getFechaVence());
             boolean vigente = separacion.getEstado() == EstadoSeparacion.RESERVADA;
-            boolean vencida = vigente && dias < 0;
-            boolean porVencer = vigente && dias >= 0 && dias <= 3;
+            boolean vencida = vigente && dias != null && dias < 0;
+            boolean porVencer = vigente && dias != null && dias >= 0 && dias <= 3;
 
             separacionesReporte.add(new SeparacionConLotes(
                     separacion, lotesSeparacion, dias, vencida, porVencer));
@@ -178,6 +180,7 @@ public class ReporteSeparacionesService {
                     }
                     if (vencida) grupo.vencidas++;
                     if (porVencer) grupo.porVencer++;
+                    if (separacion.isAjena()) grupo.externas++;
                 }
                 primera = false;
             }
@@ -210,6 +213,7 @@ public class ReporteSeparacionesService {
         int lotes = 0;
         int vencidas = 0;
         int porVencer = 0;
+        int externas = 0;
         BigDecimal montoUsd = BigDecimal.ZERO;
         BigDecimal montoPen = BigDecimal.ZERO;
 
@@ -217,6 +221,7 @@ public class ReporteSeparacionesService {
             lotes += s.lotes.size();
             if (s.vencida) vencidas++;
             if (s.porVencer) porVencer++;
+            if (s.separacion.isAjena()) externas++;
             BigDecimal monto = valor(s.separacion.getMonto());
             if ("PEN".equalsIgnoreCase(s.separacion.getMoneda())) {
                 montoPen = montoPen.add(monto);
@@ -230,6 +235,7 @@ public class ReporteSeparacionesService {
                 .separaciones(separaciones.size())
                 .vencidas(vencidas)
                 .porVencer(porVencer)
+                .externas(externas)
                 .montoUsd(montoUsd)
                 .montoPen(montoPen)
                 .build();
@@ -252,7 +258,7 @@ public class ReporteSeparacionesService {
                 .asociado(asociado)
                 .incluirAnuladas(incluirAnuladas)
                 .resumen(ReporteSeparacionResumenDTO.builder()
-                        .lotes(0).separaciones(0).vencidas(0).porVencer(0)
+                        .lotes(0).separaciones(0).vencidas(0).porVencer(0).externas(0)
                         .montoUsd(BigDecimal.ZERO).montoPen(BigDecimal.ZERO)
                         .build())
                 .programas(List.of())
@@ -285,12 +291,12 @@ public class ReporteSeparacionesService {
     private static final class SeparacionConLotes {
         private final Separacion separacion;
         private final List<SeparacionLote> lotes;
-        private final int dias;
+        private final Integer dias;
         private final boolean vencida;
         private final boolean porVencer;
 
         private SeparacionConLotes(Separacion separacion, List<SeparacionLote> lotes,
-                                   int dias, boolean vencida, boolean porVencer) {
+                                   Integer dias, boolean vencida, boolean porVencer) {
             this.separacion = separacion;
             this.lotes = lotes;
             this.dias = dias;
@@ -306,6 +312,7 @@ public class ReporteSeparacionesService {
         private int lotes;
         private int vencidas;
         private int porVencer;
+        private int externas;
         private BigDecimal montoUsd = BigDecimal.ZERO;
         private BigDecimal montoPen = BigDecimal.ZERO;
 
@@ -324,6 +331,7 @@ public class ReporteSeparacionesService {
                     .separaciones(separacionIds.size())
                     .vencidas(vencidas)
                     .porVencer(porVencer)
+                    .externas(externas)
                     .montoUsd(montoUsd)
                     .montoPen(montoPen)
                     .filas(filas)

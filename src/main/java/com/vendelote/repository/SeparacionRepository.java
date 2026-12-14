@@ -35,6 +35,10 @@ public interface SeparacionRepository extends JpaRepository<Separacion, Integer>
     @EntityGraph(attributePaths = "lotes")
     List<Separacion> findByEstadoAndFechaVenceBefore(EstadoSeparacion estado, LocalDate fecha);
 
+    @EntityGraph(attributePaths = "lotes")
+    List<Separacion> findByEstadoAndAjenaFalseAndFechaVenceBefore(
+            EstadoSeparacion estado, LocalDate fecha);
+
     List<Separacion> findByEstadoAndFechaVence(EstadoSeparacion estado, LocalDate fecha);
 
     List<Separacion> findByEstadoAndAjenaFalseAndFechaVence(

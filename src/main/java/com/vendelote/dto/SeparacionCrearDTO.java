@@ -17,7 +17,7 @@ public class SeparacionCrearDTO {
     /** Por defecto se usa la fecha de hoy si no se envía. */
     private LocalDate fechaSeparacion;
 
-    @NotNull(message = "La fecha de vencimiento es obligatoria")
+    /** Null en separaciones externas: la oficina libera el lote. */
     private LocalDate fechaVence;
 
     @Size(max = 150)

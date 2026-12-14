@@ -110,12 +110,18 @@ public class SeparacionService {
 
         LocalDate fechaSeparacion = dto.getFechaSeparacion() != null
                 ? dto.getFechaSeparacion() : LocalDate.now();
-        LocalDate fechaVence = dto.getFechaVence();
-        if (fechaVence.isBefore(fechaSeparacion)) {
-            throw new NegocioException("La fecha de vencimiento no puede ser anterior a la separación");
-        }
-        if (fechaVence.isAfter(fechaSeparacion.plusDays(MAX_DIAS_VIGENCIA))) {
-            throw new NegocioException("La separación no puede superar un mes y 15 días de vigencia");
+        boolean ajena = dto.isAjena();
+        LocalDate fechaVence = ajena ? null : dto.getFechaVence();
+        if (!ajena) {
+            if (fechaVence == null) {
+                throw new NegocioException("Indique la fecha de vencimiento");
+            }
+            if (fechaVence.isBefore(fechaSeparacion)) {
+                throw new NegocioException("La fecha de vencimiento no puede ser anterior a la separación");
+            }
+            if (fechaVence.isAfter(fechaSeparacion.plusDays(MAX_DIAS_VIGENCIA))) {
+                throw new NegocioException("La separación no puede superar un mes y 15 días de vigencia");
+            }
         }
 
         List<SeparacionLoteCrearDTO> lineas = dto.getLotes();
@@ -153,18 +159,20 @@ public class SeparacionService {
 
         Separacion separacion = new Separacion();
         separacion.setIdVendedor(idV);
-        separacion.setIdVendedorAsociado(resolverVendedor(dto.getIdVendedorAsociado()));
+        separacion.setIdVendedorAsociado(
+                ajena ? null : resolverVendedor(dto.getIdVendedorAsociado()));
         separacion.setNumero(siguienteNumero(idV));
         separacion.setFechaSeparacion(fechaSeparacion);
         separacion.setFechaVence(fechaVence);
-        separacion.setClienteNombres(limpiar(dto.getClienteNombres()));
-        separacion.setClienteDocumento(limpiar(dto.getClienteDocumento()));
-        separacion.setClienteTelefono(limpiar(dto.getClienteTelefono()));
+        separacion.setClienteNombres(ajena ? null : limpiar(dto.getClienteNombres()));
+        separacion.setClienteDocumento(ajena ? null : limpiar(dto.getClienteDocumento()));
+        separacion.setClienteTelefono(ajena ? null : limpiar(dto.getClienteTelefono()));
         separacion.setMonto(dto.getMonto() != null ? dto.getMonto() : BigDecimal.ZERO);
-        separacion.setPlazoDias(plazoDias(fechaSeparacion, fechaVence, dto.getPlazoDias()));
+        separacion.setPlazoDias(ajena
+                ? null : plazoDias(fechaSeparacion, fechaVence, dto.getPlazoDias()));
         separacion.setMoneda(moneda(dto.getMoneda()));
         separacion.setNota(limpiar(dto.getNota()));
-        separacion.setAjena(dto.isAjena());
+        separacion.setAjena(ajena);
         separacion.setEstado(EstadoSeparacion.RESERVADA);
         separacion.setPublicToken(UUID.randomUUID().toString());
 
@@ -187,6 +195,18 @@ public class SeparacionService {
 
             lote.setEstado(EstadoLote.RESERVADO);
             lote.setMotivoEstado(null);
+            lote.setSeparacionAjena(ajena);
+            if (ajena) {
+                lote.setFechaVinceSeparacion(null);
+                lote.setMontoSeparacion(null);
+                lote.setClienteSeparacion(null);
+                lote.setNotaSeparacion(null);
+            } else {
+                lote.setFechaVinceSeparacion(fechaVence);
+                lote.setMontoSeparacion(separacion.getMonto());
+                lote.setClienteSeparacion(separacion.getClienteNombres());
+                lote.setNotaSeparacion(separacion.getNota());
+            }
             loteRepository.save(lote);
         }
 
@@ -206,11 +226,13 @@ public class SeparacionService {
                 .distinct()
                 .collect(java.util.stream.Collectors.joining(", "));
         String simbolo = "PEN".equalsIgnoreCase(s.getMoneda()) ? "S/" : "USD";
-        String mensaje = "Se registró la separación " + s.getNumero()
+        String tipo = s.isAjena() ? "separación externa" : "separación";
+        String mensaje = "Se registró la " + tipo + " " + s.getNumero()
                 + (programas.isBlank() ? "" : " del programa " + programas)
                 + " (" + detalle + ") por " + simbolo + " " + s.getMonto() + ".";
         notificacionService.crear(s.getIdVendedor(), "SEPARACION_CREADA",
-                "Nueva separación", mensaje, s.getId(), "SEP_CREADO:" + s.getId());
+                s.isAjena() ? "Separación externa registrada" : "Nueva separación",
+                mensaje, s.getId(), "SEP_CREADO:" + s.getId());
     }
 
     /** Genera el aviso inmediato en la campana si la reserva vence pronto (hoy/3/1). */
@@ -275,26 +297,35 @@ public class SeparacionService {
 
         LocalDate fechaSeparacion = dto.getFechaSeparacion() != null
                 ? dto.getFechaSeparacion() : s.getFechaSeparacion();
-        LocalDate fechaVence = dto.getFechaVence();
-        if (fechaVence.isBefore(fechaSeparacion)) {
-            throw new NegocioException("La fecha de vencimiento no puede ser anterior a la separación");
-        }
-        if (fechaVence.isAfter(fechaSeparacion.plusDays(MAX_DIAS_VIGENCIA))) {
-            throw new NegocioException("La separación no puede superar un mes y 15 días de vigencia");
+        boolean ajena = dto.isAjena();
+        LocalDate fechaVence = ajena ? null : dto.getFechaVence();
+        if (!ajena) {
+            if (fechaVence == null) {
+                throw new NegocioException("Indique la fecha de vencimiento");
+            }
+            if (fechaVence.isBefore(fechaSeparacion)) {
+                throw new NegocioException("La fecha de vencimiento no puede ser anterior a la separación");
+            }
+            if (fechaVence.isAfter(fechaSeparacion.plusDays(MAX_DIAS_VIGENCIA))) {
+                throw new NegocioException("La separación no puede superar un mes y 15 días de vigencia");
+            }
         }
 
         s.setFechaSeparacion(fechaSeparacion);
         s.setFechaVence(fechaVence);
-        s.setClienteNombres(limpiar(dto.getClienteNombres()));
-        s.setClienteDocumento(limpiar(dto.getClienteDocumento()));
-        s.setClienteTelefono(limpiar(dto.getClienteTelefono()));
+        s.setClienteNombres(ajena ? null : limpiar(dto.getClienteNombres()));
+        s.setClienteDocumento(ajena ? null : limpiar(dto.getClienteDocumento()));
+        s.setClienteTelefono(ajena ? null : limpiar(dto.getClienteTelefono()));
         s.setMonto(dto.getMonto() != null ? dto.getMonto() : BigDecimal.ZERO);
-        s.setPlazoDias(plazoDias(fechaSeparacion, fechaVence, dto.getPlazoDias()));
+        s.setPlazoDias(ajena
+                ? null : plazoDias(fechaSeparacion, fechaVence, dto.getPlazoDias()));
         s.setMoneda(moneda(dto.getMoneda()));
         s.setNota(limpiar(dto.getNota()));
-        s.setAjena(dto.isAjena());
-        s.setIdVendedorAsociado(resolverVendedor(dto.getIdVendedorAsociado()));
+        s.setAjena(ajena);
+        s.setIdVendedorAsociado(
+                ajena ? null : resolverVendedor(dto.getIdVendedorAsociado()));
         actualizarCondicionesLotes(s, dto.getLotes());
+        sincronizarLotes(s);
 
         return toDTO(separacionRepository.save(s));
     }
@@ -327,6 +358,30 @@ public class SeparacionService {
             if (item.getNumCuotas() != null) {
                 linea.setNumCuotas(item.getNumCuotas());
             }
+        }
+    }
+
+    /** Refleja en el lote el estado y los datos de la separación vigente. */
+    private void sincronizarLotes(Separacion separacion) {
+        for (SeparacionLote linea : separacion.getLotes()) {
+            Lote lote = loteRepository.findByIdAndIdVendedor(
+                    linea.getIdLote(), separacion.getIdVendedor()).orElse(null);
+            if (lote == null) {
+                continue;
+            }
+            lote.setSeparacionAjena(separacion.isAjena());
+            if (separacion.isAjena()) {
+                lote.setFechaVinceSeparacion(null);
+                lote.setMontoSeparacion(null);
+                lote.setClienteSeparacion(null);
+                lote.setNotaSeparacion(null);
+            } else {
+                lote.setFechaVinceSeparacion(separacion.getFechaVence());
+                lote.setMontoSeparacion(separacion.getMonto());
+                lote.setClienteSeparacion(separacion.getClienteNombres());
+                lote.setNotaSeparacion(separacion.getNota());
+            }
+            loteRepository.save(lote);
         }
     }
 
@@ -455,6 +510,11 @@ public class SeparacionService {
         if (lote.getEstado() == EstadoLote.RESERVADO) {
             lote.setEstado(EstadoLote.DISPONIBLE);
             lote.setMotivoEstado(null);
+            lote.setFechaVinceSeparacion(null);
+            lote.setMontoSeparacion(null);
+            lote.setSeparacionAjena(false);
+            lote.setClienteSeparacion(null);
+            lote.setNotaSeparacion(null);
             loteRepository.save(lote);
         }
     }
@@ -543,6 +603,9 @@ public class SeparacionService {
     }
 
     private String nombreVendedor(Separacion s) {
+        if (s.isAjena()) {
+            return "Vendedor externo";
+        }
         Integer id = s.getIdVendedorAsociado();
         if (id == null) {
             return null;

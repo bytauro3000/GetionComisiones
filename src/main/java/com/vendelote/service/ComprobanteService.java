@@ -91,7 +91,8 @@ public class ComprobanteService {
         Integer idV = TenantContext.idVendedorRequerido();
         List<PagoComision> pagos = pagoRepository
                 .findByIdVendedorAndEstadoOrderByFechaPagoDesc(idV, EstadoPago.PAGADO).stream()
-                .filter(p -> !comprobantePagoRepository.existsByIdPagoAndIdVendedor(p.getId(), idV))
+                .filter(p -> !comprobantePagoRepository
+                        .existsByIdPagoAndIdVendedorAndLiberadoFalse(p.getId(), idV))
                 .toList();
         if (pagos.isEmpty()) {
             return List.of();
@@ -166,7 +167,8 @@ public class ComprobanteService {
             if (pago.getEstado() != EstadoPago.PAGADO) {
                 throw new NegocioException("El pago #" + idPago + " no está cobrado (solo se facturan pagos cobrados)");
             }
-            if (comprobantePagoRepository.existsByIdPagoAndIdVendedor(idPago, idV)) {
+            if (comprobantePagoRepository
+                    .existsByIdPagoAndIdVendedorAndLiberadoFalse(idPago, idV)) {
                 throw new NegocioException("El pago #" + idPago + " ya está incluido en otro comprobante");
             }
             Comision comision = comisionRepository
@@ -237,14 +239,23 @@ public class ComprobanteService {
         BigDecimal montoDetraccionPen = null;   // PEN (XML SUNAT / PDF)
         BigDecimal tipoCambioVenta = null;
         if (config.isAplicarDetraccion()) {
-            tipoCambioVenta = tipoCambioService.obtenerVenta(dto.getFechaEmision())
-                    .setScale(4, RoundingMode.HALF_UP);
+            if (dto.getTipoCambioVentaManual() != null) {
+                if (dto.getTipoCambioVentaManual().signum() <= 0) {
+                    throw new NegocioException("El tipo de cambio venta manual debe ser mayor a 0");
+                }
+                tipoCambioVenta = dto.getTipoCambioVentaManual().setScale(4, RoundingMode.HALF_UP);
+            } else {
+                tipoCambioVenta = tipoCambioService.obtenerVenta(
+                                dto.getFechaEmision(), dto.isUsarTipoCambioUltimo())
+                        .setScale(4, RoundingMode.HALF_UP);
+            }
             BigDecimal totalPen = total.multiply(tipoCambioVenta)
                     .setScale(2, RoundingMode.HALF_UP);
             aplicaDetraccion = totalPen.compareTo(config.getUmbralDetraccion()) > 0;
             if (aplicaDetraccion) {
+                // El monto de detracción se trabaja con un decimal (S/ 156.3).
                 montoDetraccionPen = totalPen.multiply(config.getPorcentajeDetraccion())
-                        .divide(CIEN, 2, RoundingMode.HALF_UP);
+                        .divide(CIEN, 1, RoundingMode.HALF_UP);
                 // Equivalente en USD para la liquidación interna de socios.
                 montoDetraccion = total.multiply(config.getPorcentajeDetraccion())
                         .divide(CIEN, 2, RoundingMode.HALF_UP);
@@ -381,6 +392,9 @@ public class ComprobanteService {
             comprobante.setEstado(anuladaPorNc ? EstadoComprobante.ANULADO : estado);
             comprobante.setSunatCodigo(respuesta.getCodigoSunat());
             comprobante.setSunatDescripcion(respuesta.getDescripcionSunat());
+            if (anuladaPorNc) {
+                liberarPagos(comprobante.getId(), comprobante.getIdVendedor());
+            }
             if (comprobante.getSerie() == null && respuesta.getDatos().getSerie() != null) {
                 comprobante.setSerie(respuesta.getDatos().getSerie());
             }
@@ -439,6 +453,21 @@ public class ComprobanteService {
                 c.getEstado().name(),
                 c.getSunatCodigo(), c.getSunatDescripcion(),
                 pagos, c.getFechaRegistro());
+    }
+
+    private void liberarPagos(Integer idComprobante, Integer idV) {
+        List<ComprobantePago> vinculos = comprobantePagoRepository
+                .findByIdComprobanteAndIdVendedor(idComprobante, idV);
+        boolean cambios = false;
+        for (ComprobantePago vinculo : vinculos) {
+            if (!vinculo.isLiberado()) {
+                vinculo.setLiberado(true);
+                cambios = true;
+            }
+        }
+        if (cambios) {
+            comprobantePagoRepository.saveAll(vinculos);
+        }
     }
 
     private EstadoComprobante estadoDesdeSunat(String sunatStatus) {

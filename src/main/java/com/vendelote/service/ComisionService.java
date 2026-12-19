@@ -225,7 +225,8 @@ public class ComisionService {
         if (pago.getEstado() != EstadoPago.PAGADO) {
             throw new NegocioException("El pago no está cobrado");
         }
-        if (comprobantePagoRepository.existsByIdPagoAndIdVendedor(pago.getId(), pago.getIdVendedor())) {
+        if (comprobantePagoRepository
+                .existsByIdPagoAndIdVendedorAndLiberadoFalse(pago.getId(), pago.getIdVendedor())) {
             throw new NegocioException(
                     "No se puede revertir: el pago ya está incluido en un comprobante emitido");
         }

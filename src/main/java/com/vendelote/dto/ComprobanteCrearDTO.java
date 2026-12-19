@@ -4,6 +4,7 @@ import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.util.List;
 
+import jakarta.validation.constraints.DecimalMin;
 import jakarta.validation.constraints.NotEmpty;
 import jakarta.validation.constraints.NotNull;
 import lombok.Data;
@@ -32,4 +33,17 @@ public class ComprobanteCrearDTO {
 
     /** Descripción libre extra (se agrega a la generada por lote). */
     private String concepto;
+
+    /**
+     * Confirmación explícita para usar el último TC venta disponible cuando
+     * todavía no se publicó el del día esperado.
+     */
+    private boolean usarTipoCambioUltimo;
+
+    /**
+     * TC venta SBS verificado manualmente por el usuario (override cuando el
+     * BCRP aún no publica el TC de la fecha de emisión).
+     */
+    @DecimalMin(value = "0.0001", message = "El tipo de cambio venta debe ser mayor a 0")
+    private BigDecimal tipoCambioVentaManual;
 }

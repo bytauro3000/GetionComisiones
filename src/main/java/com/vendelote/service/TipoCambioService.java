@@ -6,15 +6,19 @@ import java.net.URI;
 import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
+import java.time.DayOfWeek;
 import java.time.Duration;
 import java.time.LocalDate;
 import java.time.ZoneId;
+import java.time.format.DateTimeFormatter;
+import java.util.Locale;
 
 import org.springframework.stereotype.Service;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.vendelote.dto.TipoCambioDTO;
+import com.vendelote.dto.TipoCambioVentaDTO;
 import com.vendelote.exception.NegocioException;
 
 import lombok.RequiredArgsConstructor;
@@ -27,6 +31,8 @@ import lombok.RequiredArgsConstructor;
  *
  * Se consulta a diario con caché de 6 horas y se conserva el último valor
  * válido. Para fechas pasadas se consulta la serie de venta hasta esa fecha.
+ * Si el último día hábil esperado aún no está publicado, se pide confirmación
+ * explícita antes de usar un tipo de cambio anterior.
  */
 @Service
 @RequiredArgsConstructor
@@ -37,6 +43,7 @@ public class TipoCambioService {
     private static final long TTL_MS = 6L * 60L * 60L * 1000L;
     private static final String FUENTE = "BCRP - SBS";
     private static final ZoneId LIMA = ZoneId.of("America/Lima");
+    private static final DateTimeFormatter FECHA_LIMA = DateTimeFormatter.ofPattern("dd/MM/yyyy");
 
     private final ObjectMapper objectMapper;
     private final Object lock = new Object();
@@ -48,6 +55,8 @@ public class TipoCambioService {
     private volatile BigDecimal ultimoVenta;
     private volatile String fechaCompra;
     private volatile String fechaVenta;
+    private volatile LocalDate fechaLocalCompra;
+    private volatile LocalDate fechaLocalVenta;
     private volatile long actualizadoEn = 0L;
 
     public BigDecimal obtenerCompra() {
@@ -57,19 +66,55 @@ public class TipoCambioService {
     /**
      * Tipo de cambio venta SBS vigente para la fecha de emisión.
      * Si la fecha es hoy (o futura) usa el último publicado; si es una fecha
-     * pasada, consulta la serie hasta esa fecha (el último día con valor).
+     * pasada, consulta la serie hasta esa fecha.
      */
     public BigDecimal obtenerVenta(LocalDate fecha) {
-        if (fecha == null || !fecha.isBefore(LocalDate.now(LIMA))) {
-            return obtener().venta();
-        }
-        try {
-            return consultarSerie(SERIE_VENTA, fecha.minusDays(14), fecha).valor();
-        } catch (Exception e) {
+        return obtenerVenta(fecha, false);
+    }
+
+    /**
+     * @param permitirDesactualizado true solo si el usuario confirmó usar el
+     * último TC disponible cuando aún no se publica el del día esperado.
+     */
+    public BigDecimal obtenerVenta(LocalDate fecha, boolean permitirDesactualizado) {
+        TipoCambioVentaDTO info = obtenerVentaInfo(fecha);
+        if (info.requiereConfirmacion() && !permitirDesactualizado) {
             throw new NegocioException(
-                    "No se pudo obtener el tipo de cambio venta SBS del BCRP para la fecha "
-                            + fecha + ". Intente más tarde.");
+                    "El BCRP aún no publica el tipo de cambio venta SBS del "
+                            + info.fechaEsperada().format(FECHA_LIMA)
+                            + " (último disponible: "
+                            + info.fechaVenta().format(FECHA_LIMA)
+                            + " = S/ " + info.venta()
+                            + "). Verifique SBS/SUNAT y reintente; para usar el último disponible confirme la emisión.");
         }
+        return info.venta();
+    }
+
+    /** Información del TC venta para una fecha, incluyendo si está pendiente el día esperado. */
+    public TipoCambioVentaDTO obtenerVentaInfo(LocalDate fecha) {
+        LocalDate hoy = LocalDate.now(LIMA);
+        LocalDate fechaEval = fecha == null ? hoy : fecha;
+        TasaFecha tasa;
+        if (!fechaEval.isBefore(hoy)) {
+            obtener();
+            if (ultimoVenta == null || fechaLocalVenta == null) {
+                throw new NegocioException("No se pudo obtener el tipo de cambio venta SBS del BCRP.");
+            }
+            tasa = new TasaFecha(ultimoVenta, fechaLocalVenta, fechaVenta);
+        } else {
+            try {
+                tasa = consultarSerie(SERIE_VENTA, fechaEval.minusDays(14), fechaEval);
+            } catch (Exception e) {
+                throw new NegocioException(
+                        "No se pudo obtener el tipo de cambio venta SBS del BCRP para la fecha "
+                                + fechaEval.format(FECHA_LIMA) + ". Intente más tarde.");
+            }
+        }
+
+        LocalDate fechaEsperada = ultimoDiaHabilHasta(fechaEval);
+        boolean requiereConfirmacion = tasa.fecha().isBefore(fechaEsperada);
+        return new TipoCambioVentaDTO(
+                tasa.valor(), tasa.fecha(), fechaEsperada, requiereConfirmacion, FUENTE);
     }
 
     public TipoCambioDTO obtener() {
@@ -86,9 +131,11 @@ public class TipoCambioService {
                 TasaFecha compra = consultarSerie(SERIE_COMPRA, desde, hoy);
                 TasaFecha venta = consultarSerie(SERIE_VENTA, desde, hoy);
                 ultimoCompra = compra.valor();
-                fechaCompra = compra.fecha();
+                fechaCompra = compra.fechaTexto();
+                fechaLocalCompra = compra.fecha();
                 ultimoVenta = venta.valor();
-                fechaVenta = venta.fecha();
+                fechaVenta = venta.fechaTexto();
+                fechaLocalVenta = venta.fecha();
                 actualizadoEn = System.currentTimeMillis();
                 return aDTO(FUENTE);
             } catch (Exception e) {
@@ -103,7 +150,7 @@ public class TipoCambioService {
 
     private TipoCambioDTO aDTO(String fuente) {
         String fecha = fechaVenta != null ? fechaVenta : fechaCompra;
-        return new TipoCambioDTO(ultimoCompra, ultimoVenta, fecha, fuente);
+        return new TipoCambioDTO(ultimoCompra, ultimoVenta, fecha, fuente, fechaLocalVenta);
     }
 
     private TasaFecha consultarSerie(String serie, LocalDate desde, LocalDate hasta) throws Exception {
@@ -133,11 +180,65 @@ public class TipoCambioService {
             if (valor.isEmpty() || "n.d.".equalsIgnoreCase(valor)) {
                 continue;
             }
+            String fechaTexto = periodo.path("name").asText("");
+            LocalDate fecha = parseFechaBcrp(fechaTexto);
+            if (fecha == null) {
+                throw new IllegalStateException("Fecha BCRP no reconocida: " + fechaTexto);
+            }
             return new TasaFecha(
                     new BigDecimal(valor).setScale(4, RoundingMode.HALF_UP),
-                    periodo.path("name").asText(""));
+                    fecha, fechaTexto);
         }
         throw new IllegalStateException("BCRP no devolvió tipo de cambio para " + serie);
+    }
+
+    /** BCRP devuelve fechas como "17.Dic.26". */
+    private LocalDate parseFechaBcrp(String texto) {
+        if (texto == null) {
+            return null;
+        }
+        String[] partes = texto.trim().split("\\.");
+        if (partes.length != 3) {
+            return null;
+        }
+        String mes = partes[1].toLowerCase(Locale.ROOT);
+        int numeroMes = switch (mes) {
+            case "ene" -> 1;
+            case "feb" -> 2;
+            case "mar" -> 3;
+            case "abr" -> 4;
+            case "may" -> 5;
+            case "jun" -> 6;
+            case "jul" -> 7;
+            case "ago" -> 8;
+            case "set", "sep" -> 9;
+            case "oct" -> 10;
+            case "nov" -> 11;
+            case "dic" -> 12;
+            default -> -1;
+        };
+        if (numeroMes < 0) {
+            return null;
+        }
+        try {
+            int dia = Integer.parseInt(partes[0]);
+            int anio = Integer.parseInt(partes[2]);
+            if (anio < 100) {
+                anio += 2000;
+            }
+            return LocalDate.of(anio, numeroMes, dia);
+        } catch (Exception e) {
+            return null;
+        }
+    }
+
+    private LocalDate ultimoDiaHabilHasta(LocalDate fecha) {
+        LocalDate dia = fecha;
+        while (dia.getDayOfWeek() == DayOfWeek.SATURDAY
+                || dia.getDayOfWeek() == DayOfWeek.SUNDAY) {
+            dia = dia.minusDays(1);
+        }
+        return dia;
     }
 
     private boolean vigente() {
@@ -145,6 +246,6 @@ public class TipoCambioService {
                 && (System.currentTimeMillis() - actualizadoEn) < TTL_MS;
     }
 
-    private record TasaFecha(BigDecimal valor, String fecha) {
+    private record TasaFecha(BigDecimal valor, LocalDate fecha, String fechaTexto) {
     }
 }

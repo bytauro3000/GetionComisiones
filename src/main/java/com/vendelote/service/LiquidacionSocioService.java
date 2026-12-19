@@ -23,6 +23,7 @@ import com.vendelote.entity.LiquidacionSocio;
 import com.vendelote.entity.PagoComision;
 import com.vendelote.entity.Usuario;
 import com.vendelote.enums.EstadoComision;
+import com.vendelote.enums.EstadoComprobante;
 import com.vendelote.enums.RolUsuario;
 import com.vendelote.enums.EstadoPago;
 import com.vendelote.enums.TipoPago;
@@ -175,6 +176,9 @@ public class LiquidacionSocioService {
         BigDecimal igv = BigDecimal.ZERO;
         BigDecimal detraccion = BigDecimal.ZERO;
         for (Comprobante comp : comprobanteRepository.findByIdVendedorOrderByFechaEmisionDesc(idV)) {
+            if (comp.getEstado() == EstadoComprobante.ANULADO) {
+                continue;
+            }
             if (comp.getSubtotal() == null || comp.getSubtotal().signum() <= 0) {
                 continue;
             }
@@ -182,6 +186,9 @@ public class LiquidacionSocioService {
             BigDecimal totalAplicado = BigDecimal.ZERO;
             for (ComprobantePago cp : comprobantePagoRepository
                     .findByIdComprobanteAndIdVendedor(comp.getId(), idV)) {
+                if (cp.isLiberado()) {
+                    continue;
+                }
                 PagoComision pago = pagosPorId.get(cp.getIdPago());
                 BigDecimal pagoMonto = pago != null && pago.getMonto() != null
                         ? pago.getMonto() : BigDecimal.ZERO;

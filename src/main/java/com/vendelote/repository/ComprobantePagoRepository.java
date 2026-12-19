@@ -10,8 +10,8 @@ public interface ComprobantePagoRepository extends JpaRepository<ComprobantePago
 
     List<ComprobantePago> findByIdComprobanteAndIdVendedor(Integer idComprobante, Integer idVendedor);
 
-    /** ¿El pago ya está cubierto por alguna factura? */
-    boolean existsByIdPagoAndIdVendedor(Integer idPago, Integer idVendedor);
+    /** ¿El pago ya está cubierto por una factura vigente? */
+    boolean existsByIdPagoAndIdVendedorAndLiberadoFalse(Integer idPago, Integer idVendedor);
 
 
     /** Borrado en cascada: elimina las filas del vendedor indicado. */

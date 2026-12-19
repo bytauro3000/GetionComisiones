@@ -17,6 +17,7 @@ import com.vendelote.dto.FacturaApiRespuestaDTO;
 import com.vendelote.dto.NotaCreditoCrearDTO;
 import com.vendelote.dto.NotaCreditoListadoDTO;
 import com.vendelote.entity.Comprobante;
+import com.vendelote.entity.ComprobantePago;
 import com.vendelote.entity.DetalleComprobante;
 import com.vendelote.entity.Empresa;
 import com.vendelote.entity.IntegracionSunat;
@@ -24,6 +25,7 @@ import com.vendelote.entity.NotaCredito;
 import com.vendelote.enums.EstadoComprobante;
 import com.vendelote.enums.TipoComprobante;
 import com.vendelote.exception.NegocioException;
+import com.vendelote.repository.ComprobantePagoRepository;
 import com.vendelote.repository.ComprobanteRepository;
 import com.vendelote.repository.DetalleComprobanteRepository;
 import com.vendelote.repository.EmpresaRepository;
@@ -47,6 +49,7 @@ public class NotaCreditoService {
 
     private final NotaCreditoRepository notaCreditoRepository;
     private final ComprobanteRepository comprobanteRepository;
+    private final ComprobantePagoRepository comprobantePagoRepository;
     private final DetalleComprobanteRepository detalleRepository;
     private final EmpresaRepository empresaRepository;
     private final IntegracionSunatService integracionService;
@@ -163,6 +166,7 @@ public class NotaCreditoService {
         NotaCredito guardada = notaCreditoRepository.save(nota);
         if (guardada.getEstado() == EstadoComprobante.ACEPTADO) {
             marcarFacturaAnulada(factura, idV);
+            liberarPagos(factura.getId(), idV);
         }
         return aDTO(guardada);
     }
@@ -200,6 +204,7 @@ public class NotaCreditoService {
                     .orElse(null);
             if (factura != null) {
                 marcarFacturaAnulada(factura, guardada.getIdVendedor());
+                liberarPagos(factura.getId(), guardada.getIdVendedor());
             }
         }
         return aDTO(guardada);
@@ -339,6 +344,21 @@ public class NotaCreditoService {
         if (factura.getEstado() != EstadoComprobante.ANULADO) {
             factura.setEstado(EstadoComprobante.ANULADO);
             comprobanteRepository.save(factura);
+        }
+    }
+
+    private void liberarPagos(Integer idComprobante, Integer idV) {
+        List<ComprobantePago> vinculos = comprobantePagoRepository
+                .findByIdComprobanteAndIdVendedor(idComprobante, idV);
+        boolean cambios = false;
+        for (ComprobantePago vinculo : vinculos) {
+            if (!vinculo.isLiberado()) {
+                vinculo.setLiberado(true);
+                cambios = true;
+            }
+        }
+        if (cambios) {
+            comprobantePagoRepository.saveAll(vinculos);
         }
     }
 

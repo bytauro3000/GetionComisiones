@@ -350,7 +350,8 @@ public class VentaService {
                     .findByIdComisionAndIdVendedorOrderByFechaProgramadaAscNumeroCuotaAsc(
                             comision.getId(), idV);
             for (PagoComision pago : pagos) {
-                if (comprobantePagoRepository.existsByIdPagoAndIdVendedor(pago.getId(), idV)) {
+                if (comprobantePagoRepository
+                        .existsByIdPagoAndIdVendedorAndLiberadoFalse(pago.getId(), idV)) {
                     throw new NegocioException(
                             "No se puede eliminar: hay comprobantes emitidos. Anúlala en lugar de eliminarla.");
                 }

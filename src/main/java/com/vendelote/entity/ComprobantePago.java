@@ -50,4 +50,11 @@ public class ComprobantePago implements TenantEntity {
     /** Monto del pago cubierto por este comprobante (USD). */
     @Column(name = "monto_aplicado", nullable = false, precision = 14, scale = 2)
     private BigDecimal montoAplicado;
+
+    /**
+     * true cuando la factura fue anulada por nota de crédito: el pago queda
+     * libre para incluirlo en una nueva factura, sin borrar el historial.
+     */
+    @Column(name = "liberado", nullable = false)
+    private boolean liberado = false;
 }

@@ -129,11 +129,11 @@ public class IntegracionSunatService {
         dto.setApiSecretConfigurado(!vacio(e.getApiSecret()));
         dto.setSerieFactura(e.getSerieFactura() != null ? e.getSerieFactura() : "F001");
         dto.setAplicarDetraccion(e.isAplicarDetraccion());
-        dto.setCodBienDetraccion(e.getCodBienDetraccion() != null ? e.getCodBienDetraccion() : "037");
+        dto.setCodBienDetraccion(e.getCodBienDetraccion() != null ? e.getCodBienDetraccion() : "024");
         dto.setPorcentajeDetraccion(e.getPorcentajeDetraccion() != null
                 ? e.getPorcentajeDetraccion() : new BigDecimal("10.00"));
         dto.setUmbralDetraccion(e.getUmbralDetraccion() != null
-                ? e.getUmbralDetraccion() : new BigDecimal("190.00"));
+                ? e.getUmbralDetraccion() : new BigDecimal("700.00"));
         dto.setCtaBanco(e.getCtaBanco());
         dto.setCodMedioPago(e.getCodMedioPago() != null ? e.getCodMedioPago() : "003");
         return dto;

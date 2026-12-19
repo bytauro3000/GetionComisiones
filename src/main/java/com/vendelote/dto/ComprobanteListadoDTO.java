@@ -28,6 +28,8 @@ public class ComprobanteListadoDTO {
     private String concepto;
     private boolean aplicaDetraccion;
     private BigDecimal montoDetraccion;
+    private BigDecimal montoDetraccionPen;
+    private BigDecimal tipoCambioVenta;
     private String estado;
     private String sunatCodigo;
     private String sunatDescripcion;

@@ -10,7 +10,7 @@ import com.vendelote.service.TipoCambioService;
 
 import lombok.RequiredArgsConstructor;
 
-/** Tipo de cambio de compra del día (BCRP). */
+/** Tipos de cambio SBS compra/venta del día (BCRP). */
 @RestController
 @RequestMapping("/api/tipo-cambio")
 @RequiredArgsConstructor

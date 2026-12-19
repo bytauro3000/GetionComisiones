@@ -35,17 +35,17 @@ public class IntegracionSunatDTO {
 
     private boolean aplicarDetraccion = true;
 
-    /** Cat. 54: 037 = Demás servicios gravados. */
+    /** Cat. 54: 024 = Comisión mercantil (10%). */
     @Pattern(regexp = "^$|^\\d{3}$", message = "El código de bien debe tener 3 dígitos")
-    private String codBienDetraccion = "037";
+    private String codBienDetraccion = "024";
 
     @DecimalMin(value = "0")
     @DecimalMax(value = "100")
     private BigDecimal porcentajeDetraccion = new BigDecimal("10.00");
 
-    /** Umbral en USD ≈ S/ 700 (regla SUNAT de detracciones). */
+    /** Umbral en soles (regla SUNAT: operaciones > S/ 700). */
     @DecimalMin(value = "0")
-    private BigDecimal umbralDetraccion = new BigDecimal("190.00");
+    private BigDecimal umbralDetraccion = new BigDecimal("700.00");
 
     @Size(max = 25)
     private String ctaBanco;

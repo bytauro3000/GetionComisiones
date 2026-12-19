@@ -72,21 +72,20 @@ public class IntegracionSunat implements TenantEntity {
     @Column(name = "aplica_detraccion", nullable = false)
     private boolean aplicarDetraccion = true;
 
-    /** Catálogo 54: 037 = Demás servicios gravados. */
+    /** Catálogo 54: 024 = Comisión mercantil (10%). */
     @Column(name = "cod_bien_detraccion", nullable = false, length = 4)
-    private String codBienDetraccion = "037";
+    private String codBienDetraccion = "024";
 
-    /** 10.00% típico para 037. */
+    /** 10.00% para comisión mercantil (024). */
     @Column(name = "porcentaje_detraccion", nullable = false, precision = 5, scale = 2)
     private BigDecimal porcentajeDetraccion = new BigDecimal("10.00");
 
     /**
-     * Umbral para aplicar detracción, en USD (la factura se emite en USD).
-     * Default 190.00 USD ≈ S/ 700 (regla SUNAT: operaciones > S/ 700).
-     * Ajustable por vendedor según el tipo de cambio que use.
+     * Umbral para aplicar detracción, en soles (regla SUNAT: operaciones > S/ 700).
+     * Para facturas en USD se compara el equivalente en soles con el TC venta SBS.
      */
     @Column(name = "umbral_detraccion", nullable = false, precision = 14, scale = 2)
-    private BigDecimal umbralDetraccion = new BigDecimal("190.00");
+    private BigDecimal umbralDetraccion = new BigDecimal("700.00");
 
     /** Cuenta de abono donde el receptor deposita la detracción. */
     @Column(name = "cta_banco", length = 25)

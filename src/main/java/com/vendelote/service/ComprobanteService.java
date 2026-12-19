@@ -3,6 +3,7 @@ package com.vendelote.service;
 import java.math.BigDecimal;
 import java.math.RoundingMode;
 import java.time.LocalDate;
+import java.time.ZoneId;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -56,6 +57,7 @@ public class ComprobanteService {
 
     private static final BigDecimal CIEN = new BigDecimal("100");
     private static final BigDecimal PORCENTAJE_IGV = new BigDecimal("18.00");
+    private static final ZoneId LIMA = ZoneId.of("America/Lima");
 
     private final ComprobanteRepository comprobanteRepository;
     private final DetalleComprobanteRepository detalleRepository;
@@ -66,6 +68,7 @@ public class ComprobanteService {
     private final EmpresaRepository empresaRepository;
     private final NotaCreditoRepository notaCreditoRepository;
     private final IntegracionSunatService integracionService;
+    private final TipoCambioService tipoCambioService;
     private final SunatApiClient sunatApiClient;
     private final VentaService ventaService;
 
@@ -143,7 +146,7 @@ public class ComprobanteService {
         if (tipo != TipoComprobante.FACTURA) {
             throw new NegocioException("Por ahora solo está habilitado emitir FACTURAS (01)");
         }
-        if (dto.getFechaEmision().isAfter(LocalDate.now())) {
+        if (dto.getFechaEmision().isAfter(LocalDate.now(LIMA))) {
             throw new NegocioException("La fecha de emisión no puede ser futura");
         }
 
@@ -228,13 +231,24 @@ public class ComprobanteService {
         }
         String conceptoFinal = concepto.length() > 300 ? concepto.substring(0, 300) : concepto.toString();
 
-        // ── Detracción (si está habilitada y el total supera el umbral en USD) ──
-        boolean aplicaDetraccion = config.isAplicarDetraccion()
-                && total.compareTo(config.getUmbralDetraccion()) > 0;
-        BigDecimal montoDetraccion = null;
-        if (aplicaDetraccion) {
-            montoDetraccion = total.multiply(config.getPorcentajeDetraccion())
-                    .divide(CIEN, 2, RoundingMode.HALF_UP);
+        // ── Detracción (en soles, usando TC venta SBS de la fecha de emisión) ──
+        boolean aplicaDetraccion = false;
+        BigDecimal montoDetraccion = null;      // USD (liquidación interna)
+        BigDecimal montoDetraccionPen = null;   // PEN (XML SUNAT / PDF)
+        BigDecimal tipoCambioVenta = null;
+        if (config.isAplicarDetraccion()) {
+            tipoCambioVenta = tipoCambioService.obtenerVenta(dto.getFechaEmision())
+                    .setScale(4, RoundingMode.HALF_UP);
+            BigDecimal totalPen = total.multiply(tipoCambioVenta)
+                    .setScale(2, RoundingMode.HALF_UP);
+            aplicaDetraccion = totalPen.compareTo(config.getUmbralDetraccion()) > 0;
+            if (aplicaDetraccion) {
+                montoDetraccionPen = totalPen.multiply(config.getPorcentajeDetraccion())
+                        .divide(CIEN, 2, RoundingMode.HALF_UP);
+                // Equivalente en USD para la liquidación interna de socios.
+                montoDetraccion = total.multiply(config.getPorcentajeDetraccion())
+                        .divide(CIEN, 2, RoundingMode.HALF_UP);
+            }
         }
 
         // ── Payload para api-sunat ──
@@ -285,7 +299,7 @@ public class ComprobanteService {
             detraccion.put("porcentaje", config.getPorcentajeDetraccion().stripTrailingZeros().toPlainString());
             detraccion.put("cta_banco", config.getCtaBanco());
             detraccion.put("cod_medio_pago", config.getCodMedioPago());
-            detraccion.put("monto", montoDetraccion);
+            detraccion.put("monto", montoDetraccionPen);
             payload.put("detraccion", detraccion);
         }
 
@@ -310,6 +324,8 @@ public class ComprobanteService {
         comprobante.setConcepto(conceptoFinal);
         comprobante.setAplicaDetraccion(aplicaDetraccion);
         comprobante.setMontoDetraccion(montoDetraccion);
+        comprobante.setMontoDetraccionPen(montoDetraccionPen);
+        comprobante.setTipoCambioVenta(tipoCambioVenta);
         comprobante.setIdApiSunat(String.valueOf(respuesta.getDatos().getId()));
         comprobante.setSerie(respuesta.getDatos().getSerie() != null
                 ? respuesta.getDatos().getSerie() : config.getSerieFactura());
@@ -418,7 +434,9 @@ public class ComprobanteService {
                 empresa != null ? empresa.getRazonSocial() : "",
                 empresa != null ? empresa.getRuc() : "",
                 c.getSubtotal(), c.getIgv(), c.getTotal(), c.getConcepto(),
-                c.isAplicaDetraccion(), c.getMontoDetraccion(), c.getEstado().name(),
+                c.isAplicaDetraccion(), c.getMontoDetraccion(),
+                c.getMontoDetraccionPen(), c.getTipoCambioVenta(),
+                c.getEstado().name(),
                 c.getSunatCodigo(), c.getSunatDescripcion(),
                 pagos, c.getFechaRegistro());
     }

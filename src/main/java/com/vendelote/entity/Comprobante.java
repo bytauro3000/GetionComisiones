@@ -96,12 +96,21 @@ public class Comprobante implements TenantEntity {
     @Column(name = "concepto", nullable = false, length = 300)
     private String concepto;
 
-    /** ¿Se aplicó detracción al emitir (total > umbral y habilitado)? */
+    /** ¿Se aplicó detracción al emitir (equivalente en soles > umbral)? */
     @Column(name = "aplica_detraccion", nullable = false)
     private boolean aplicaDetraccion;
 
+    /** Detracción expresada en USD (para liquidación interna y compatibilidad). */
     @Column(name = "monto_detraccion", precision = 14, scale = 2)
     private BigDecimal montoDetraccion;
+
+    /** Detracción expresada en soles, tal como se envía a SUNAT (PEN). */
+    @Column(name = "monto_detraccion_pen", precision = 14, scale = 2)
+    private BigDecimal montoDetraccionPen;
+
+    /** Tipo de cambio venta SBS usado al calcular la detracción (S/ por US$). */
+    @Column(name = "tipo_cambio_venta", precision = 10, scale = 4)
+    private BigDecimal tipoCambioVenta;
 
     @Enumerated(EnumType.STRING)
     @Column(name = "estado", nullable = false, length = 20)

@@ -1,6 +1,7 @@
 package com.vendelote.service;
 
 import java.math.BigDecimal;
+import java.util.Map;
 
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -78,7 +79,7 @@ public class IntegracionSunatService {
 
     /** Prueba de conexión real contra api-sunat (GET /sucursales). */
     @Transactional(readOnly = true)
-    public boolean probar() {
+    public Map<String, Object> probar() {
         IntegracionSunat config = integracionRepository
                 .findByIdVendedor(TenantContext.idVendedorRequerido()).orElse(null);
         if (config == null || vacio(config.getApiKey()) || vacio(config.getApiSecret())) {

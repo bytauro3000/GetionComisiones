@@ -4,7 +4,9 @@ import java.util.Map;
 
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.MediaType;
+import org.springframework.http.client.SimpleClientHttpRequestFactory;
 import org.springframework.stereotype.Service;
+import org.springframework.web.client.ResourceAccessException;
 import org.springframework.web.client.RestClient;
 import org.springframework.web.client.RestClientException;
 import org.springframework.web.client.RestClientResponseException;
@@ -28,7 +30,10 @@ public class SunatApiClient {
 
     public SunatApiClient(@Value("${sunat.api.url}") String urlBaseGlobal) {
         this.urlBaseGlobal = urlBaseGlobal;
-        this.restClient = RestClient.builder().build();
+        SimpleClientHttpRequestFactory factory = new SimpleClientHttpRequestFactory();
+        factory.setConnectTimeout(10_000);
+        factory.setReadTimeout(20_000);
+        this.restClient = RestClient.builder().requestFactory(factory).build();
     }
 
     /** POST /facturas — crea y encola la factura. Devuelve id/serie/correlativo SUNAT. */
@@ -60,20 +65,42 @@ public class SunatApiClient {
         }
     }
 
-    /** GET /sucursales — prueba de conexión/credenciales. */
-    public boolean probarConexion(String baseUrl, String apiKey, String apiSecret) {
+    /** GET /sucursales — prueba de conexión/credenciales con mensaje de diagnóstico. */
+    public Map<String, Object> probarConexion(String baseUrl, String apiKey, String apiSecret) {
         try {
             restClient.get()
                     .uri(baseUrl + "/sucursales")
                     .header("X-Api-Key", apiKey)
                     .header("X-Api-Secret", apiSecret)
+                    .accept(MediaType.APPLICATION_JSON)
                     .retrieve()
                     .toBodilessEntity();
-            return true;
+            return Map.of("conectado", true,
+                    "mensaje", "Conexión exitosa con api-sunat");
+        } catch (RestClientResponseException e) {
+            String detalle = mensajeError(e);
+            log.warn("api-sunat respondió {} en /sucursales: {}", e.getStatusCode(), detalle);
+            return Map.of("conectado", false,
+                    "mensaje", "api-sunat respondió HTTP " + e.getStatusCode().value()
+                            + ": " + detalle);
+        } catch (ResourceAccessException e) {
+            log.warn("No se pudo conectar con api-sunat ({}): {}", baseUrl, e.getMessage());
+            return Map.of("conectado", false,
+                    "mensaje", "No se pudo conectar con api-sunat (tiempo de espera o red): "
+                            + detalleError(e));
         } catch (Exception e) {
-            log.debug("Prueba de conexión api-sunat falló: {}", e.getMessage());
-            return false;
+            log.warn("Prueba de conexión api-sunat falló: {}", e.getMessage());
+            return Map.of("conectado", false,
+                    "mensaje", "Error al probar api-sunat: " + detalleError(e));
         }
+    }
+
+    private String detalleError(Throwable error) {
+        Throwable causa = error instanceof ResourceAccessException rae
+                && rae.getMostSpecificCause() != null
+                ? rae.getMostSpecificCause() : error;
+        String mensaje = causa != null ? causa.getMessage() : null;
+        return mensaje == null || mensaje.isBlank() ? "sin detalle" : mensaje;
     }
 
     public String urlBase(String urlConfigurada) {

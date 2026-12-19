@@ -48,8 +48,7 @@ public class IntegracionSunatController {
     }
 
     @PostMapping("/probar")
-    public ResponseEntity<Map<String, Boolean>> probar() {
-        boolean conectado = integracionService.probar();
-        return ResponseEntity.ok(Map.of("conectado", conectado));
+    public ResponseEntity<Map<String, Object>> probar() {
+        return ResponseEntity.ok(integracionService.probar());
     }
 }

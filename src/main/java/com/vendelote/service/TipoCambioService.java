@@ -80,38 +80,38 @@ public class TipoCambioService {
         TipoCambioVentaDTO info = obtenerVentaInfo(fecha);
         if (info.requiereConfirmacion() && !permitirDesactualizado) {
             throw new NegocioException(
-                    "El BCRP aún no publica el tipo de cambio venta SBS del "
+                    "El BCRP aún no tiene el cierre SBS del "
                             + info.fechaEsperada().format(FECHA_LIMA)
-                            + " (último disponible: "
+                            + ", que es el TC oficial SUNAT de la fecha de emisión (último disponible: "
                             + info.fechaVenta().format(FECHA_LIMA)
                             + " = S/ " + info.venta()
-                            + "). Verifique SBS/SUNAT y reintente; para usar el último disponible confirme la emisión.");
+                            + "). Verifique SBS/SUNAT y reintente; para usar un TC verificado manualmente confirme la emisión.");
         }
         return info.venta();
     }
 
-    /** Información del TC venta para una fecha, incluyendo si está pendiente el día esperado. */
+    /**
+     * Información del TC venta para una fecha de emisión.
+     *
+     * El TC oficial que publica SUNAT para una fecha es el cierre SBS del día
+     * hábil anterior (por eso la factura del 18/12 usa el cierre SBS del 17/12).
+     * Si el cierre esperado aún no está cargado en BCRPData, se marca para
+     * confirmación manual en lugar de usar en silencio un día más antiguo.
+     */
     public TipoCambioVentaDTO obtenerVentaInfo(LocalDate fecha) {
         LocalDate hoy = LocalDate.now(LIMA);
         LocalDate fechaEval = fecha == null ? hoy : fecha;
+        LocalDate fechaEsperada = diaHabilAnterior(fechaEval);
         TasaFecha tasa;
-        if (!fechaEval.isBefore(hoy)) {
-            obtener();
-            if (ultimoVenta == null || fechaLocalVenta == null) {
-                throw new NegocioException("No se pudo obtener el tipo de cambio venta SBS del BCRP.");
-            }
-            tasa = new TasaFecha(ultimoVenta, fechaLocalVenta, fechaVenta);
-        } else {
-            try {
-                tasa = consultarSerie(SERIE_VENTA, fechaEval.minusDays(14), fechaEval);
-            } catch (Exception e) {
-                throw new NegocioException(
-                        "No se pudo obtener el tipo de cambio venta SBS del BCRP para la fecha "
-                                + fechaEval.format(FECHA_LIMA) + ". Intente más tarde.");
-            }
+        try {
+            // Solo se toma el cierre SBS del día anterior a la emisión.
+            tasa = consultarSerie(SERIE_VENTA, fechaEsperada.minusDays(14), fechaEsperada);
+        } catch (Exception e) {
+            throw new NegocioException(
+                    "No se pudo obtener el tipo de cambio venta SBS del BCRP para la fecha "
+                            + fechaEval.format(FECHA_LIMA) + ". Intente más tarde.");
         }
 
-        LocalDate fechaEsperada = ultimoDiaHabilHasta(fechaEval);
         boolean requiereConfirmacion = tasa.fecha().isBefore(fechaEsperada);
         return new TipoCambioVentaDTO(
                 tasa.valor(), tasa.fecha(), fechaEsperada, requiereConfirmacion, FUENTE);
@@ -232,8 +232,9 @@ public class TipoCambioService {
         }
     }
 
-    private LocalDate ultimoDiaHabilHasta(LocalDate fecha) {
-        LocalDate dia = fecha;
+    /** Fecha del cierre SBS que SUNAT usa como TC oficial de la fecha dada. */
+    private LocalDate diaHabilAnterior(LocalDate fecha) {
+        LocalDate dia = fecha.minusDays(1);
         while (dia.getDayOfWeek() == DayOfWeek.SATURDAY
                 || dia.getDayOfWeek() == DayOfWeek.SUNDAY) {
             dia = dia.minusDays(1);

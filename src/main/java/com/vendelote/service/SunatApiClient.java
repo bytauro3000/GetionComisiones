@@ -79,7 +79,13 @@ public class SunatApiClient {
     public String urlBase(String urlConfigurada) {
         String base = (urlConfigurada != null && !urlConfigurada.isBlank())
                 ? urlConfigurada.trim() : urlBaseGlobal;
-        return base.endsWith("/") ? base.substring(0, base.length() - 1) : base;
+        while (base.endsWith("/")) {
+            base = base.substring(0, base.length() - 1);
+        }
+        if (!base.endsWith("/api/v1")) {
+            base = base + "/api/v1";
+        }
+        return base;
     }
 
     // ── Internos ───────────────────────────────────────────────────────────────

@@ -268,7 +268,7 @@ public class ComprobanteService {
             Map<String, Object> item = new LinkedHashMap<>();
             item.put("codigo", "C" + String.format("%03d", correlativoItem++));
             item.put("descripcion", linea.descripcion());
-            item.put("unidad", "ZZ"); // servicios (UN/CEFACT)
+            item.put("unidad", "NIU"); // unidad (UN/CEFACT)
             item.put("cantidad", 1);
             // precio_unitario CON IGV: el monto de la comisión ya lo incluye.
             item.put("precio_unitario", linea.monto().setScale(2, RoundingMode.HALF_UP));

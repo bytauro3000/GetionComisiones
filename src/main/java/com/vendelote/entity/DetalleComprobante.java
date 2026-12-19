@@ -50,4 +50,8 @@ public class DetalleComprobante implements TenantEntity {
     /** Monto de la línea SIN IGV (USD). */
     @Column(name = "monto", nullable = false, precision = 14, scale = 2)
     private BigDecimal monto;
+
+    /** Precio total de la línea CON IGV (snapshot para notas de crédito). */
+    @Column(name = "monto_con_igv", precision = 14, scale = 2)
+    private BigDecimal montoConIgv;
 }

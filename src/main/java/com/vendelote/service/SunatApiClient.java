@@ -1,5 +1,7 @@
 package com.vendelote.service;
 
+import java.util.LinkedHashMap;
+import java.util.List;
 import java.util.Map;
 
 import org.springframework.beans.factory.annotation.Value;
@@ -49,9 +51,103 @@ public class SunatApiClient {
 
     /** GET /facturas/{id}/pdf — bytes del PDF (proxy; el frontend nunca ve las credenciales). */
     public byte[] descargarPdf(String baseUrl, String apiKey, String apiSecret, Integer id) {
+        return descargarPdfDe(baseUrl + "/facturas/" + id + "/pdf", apiKey, apiSecret);
+    }
+
+    /** POST /notas-credito — crea y encola la nota de crédito (tipo 07). */
+    public FacturaApiRespuestaDTO crearNotaCredito(String baseUrl, String apiKey, String apiSecret,
+                                                   Map<String, Object> payload) {
+        return post(baseUrl + "/notas-credito", apiKey, apiSecret, payload);
+    }
+
+    /** GET /notas-credito/{id} — estado actual de la nota de crédito. */
+    public FacturaApiRespuestaDTO obtenerNotaCredito(String baseUrl, String apiKey, String apiSecret, Integer id) {
+        return get(baseUrl + "/notas-credito/" + id, apiKey, apiSecret, FacturaApiRespuestaDTO.class);
+    }
+
+    /**
+     * Garantiza que la serie de nota de crédito exista y esté activa en
+     * api-sunat. Si el tenant fue configurado desde la web antigua, solo
+     * tiene F001/B001 y la NC fallaría al buscar la serie 07.
+     */
+    @SuppressWarnings("unchecked")
+    public void asegurarSerieNotaCredito(String baseUrl, String apiKey, String apiSecret, String serie) {
+        try {
+            Map<String, Object> respuestaSeries = restClient.get()
+                    .uri(baseUrl + "/series?tipo=nota_credito&include_inactive=true")
+                    .header("X-Api-Key", apiKey)
+                    .header("X-Api-Secret", apiSecret)
+                    .accept(MediaType.APPLICATION_JSON)
+                    .retrieve()
+                    .body(Map.class);
+            List<Map<String, Object>> series = respuestaSeries != null
+                    && respuestaSeries.get("datos") instanceof List<?> lista
+                    ? (List<Map<String, Object>>) lista : List.of();
+            boolean activa = series.stream().anyMatch(s ->
+                    serie.equalsIgnoreCase(String.valueOf(s.get("serie")))
+                            && Boolean.TRUE.equals(s.get("activo")));
+            if (activa) {
+                return;
+            }
+
+            Map<String, Object> respuestaSucursales = restClient.get()
+                    .uri(baseUrl + "/sucursales")
+                    .header("X-Api-Key", apiKey)
+                    .header("X-Api-Secret", apiSecret)
+                    .accept(MediaType.APPLICATION_JSON)
+                    .retrieve()
+                    .body(Map.class);
+            List<Map<String, Object>> sucursales = respuestaSucursales != null
+                    && respuestaSucursales.get("datos") instanceof List<?> lista
+                    ? (List<Map<String, Object>>) lista : List.of();
+            Map<String, Object> sucursal = sucursales.stream()
+                    .filter(s -> Boolean.TRUE.equals(s.get("activo")))
+                    .sorted((a, b) -> Boolean.compare(
+                            Boolean.TRUE.equals(b.get("es_principal")),
+                            Boolean.TRUE.equals(a.get("es_principal"))))
+                    .findFirst()
+                    .orElse(null);
+            if (sucursal == null || sucursal.get("id") == null) {
+                throw new NegocioException(
+                        "api-sunat no tiene una sucursal activa para crear la serie de nota de crédito "
+                                + serie);
+            }
+
+            Map<String, Object> body = new LinkedHashMap<>();
+            body.put("tipo", "nota_credito");
+            body.put("serie", serie);
+            body.put("sucursal_id", sucursal.get("id"));
+            body.put("correlativo_inicial", 0);
+            restClient.post()
+                    .uri(baseUrl + "/series")
+                    .header("X-Api-Key", apiKey)
+                    .header("X-Api-Secret", apiSecret)
+                    .contentType(MediaType.APPLICATION_JSON)
+                    .accept(MediaType.APPLICATION_JSON)
+                    .body(body)
+                    .retrieve()
+                    .toBodilessEntity();
+        } catch (NegocioException e) {
+            throw e;
+        } catch (RestClientResponseException e) {
+            throw new NegocioException(
+                    "No se pudo preparar la serie de nota de crédito " + serie
+                            + " en api-sunat: " + mensajeError(e));
+        } catch (RestClientException e) {
+            log.warn("api-sunat no disponible al verificar serie {}: {}", serie, e.getMessage());
+            throw new NegocioException("El servicio de facturación no está disponible");
+        }
+    }
+
+    /** GET /notas-credito/{id}/pdf — PDF propio de la nota de crédito. */
+    public byte[] descargarPdfNotaCredito(String baseUrl, String apiKey, String apiSecret, Integer id) {
+        return descargarPdfDe(baseUrl + "/notas-credito/" + id + "/pdf", apiKey, apiSecret);
+    }
+
+    private byte[] descargarPdfDe(String uri, String apiKey, String apiSecret) {
         try {
             return restClient.get()
-                    .uri(baseUrl + "/facturas/" + id + "/pdf")
+                    .uri(uri)
                     .header("X-Api-Key", apiKey)
                     .header("X-Api-Secret", apiSecret)
                     .accept(MediaType.APPLICATION_PDF)

@@ -14,11 +14,15 @@ import org.springframework.web.bind.annotation.RestController;
 
 import com.vendelote.dto.ComprobanteCrearDTO;
 import com.vendelote.dto.ComprobanteListadoDTO;
+import com.vendelote.dto.NotaCreditoCrearDTO;
+import com.vendelote.dto.NotaCreditoListadoDTO;
 import com.vendelote.dto.PagoDisponibleDTO;
 import com.vendelote.entity.Comprobante;
+import com.vendelote.entity.NotaCredito;
 import com.vendelote.enums.AccionAuditoria;
 import com.vendelote.service.AuditoriaService;
 import com.vendelote.service.ComprobanteService;
+import com.vendelote.service.NotaCreditoService;
 
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
@@ -34,6 +38,7 @@ import lombok.RequiredArgsConstructor;
 public class ComprobanteController {
 
     private final ComprobanteService comprobanteService;
+    private final NotaCreditoService notaCreditoService;
     private final AuditoriaService auditoriaService;
 
     @GetMapping
@@ -61,6 +66,43 @@ public class ComprobanteController {
                         + " | total " + resultado.getTotal()
                         + " | pagos: " + dto.getPagos().size());
         return ResponseEntity.status(org.springframework.http.HttpStatus.CREATED).body(resultado);
+    }
+
+    @GetMapping("/notas-credito")
+    public ResponseEntity<List<NotaCreditoListadoDTO>> listarNotasCredito() {
+        return ResponseEntity.ok(notaCreditoService.listar());
+    }
+
+    @PostMapping("/{id}/nota-credito")
+    public ResponseEntity<NotaCreditoListadoDTO> emitirNotaCredito(
+            @PathVariable Integer id,
+            @Valid @RequestBody NotaCreditoCrearDTO dto) {
+        NotaCreditoListadoDTO resultado = notaCreditoService.emitir(id, dto);
+        auditoriaService.registrar(AccionAuditoria.CREAR, "NotaCredito", resultado.getId(),
+                "Nota de crédito " + resultado.getSerie() + "-" + resultado.getCorrelativo()
+                        + " contra factura #" + id
+                        + " | motivo " + resultado.getCodMotivo()
+                        + " | total " + resultado.getTotal());
+        return ResponseEntity.status(org.springframework.http.HttpStatus.CREATED).body(resultado);
+    }
+
+    @PostMapping("/notas-credito/{id}/sincronizar")
+    public ResponseEntity<NotaCreditoListadoDTO> sincronizarNotaCredito(@PathVariable Integer id) {
+        NotaCreditoListadoDTO resultado = notaCreditoService.sincronizar(id);
+        auditoriaService.registrar(AccionAuditoria.ACTUALIZAR, "NotaCredito", id,
+                "Estado de nota de crédito sincronizado con SUNAT: " + resultado.getEstado());
+        return ResponseEntity.ok(resultado);
+    }
+
+    @GetMapping(value = "/notas-credito/{id}/pdf", produces = MediaType.APPLICATION_PDF_VALUE)
+    public ResponseEntity<byte[]> descargarPdfNotaCredito(@PathVariable Integer id) {
+        NotaCredito nota = notaCreditoService.buscar(id);
+        byte[] pdf = notaCreditoService.descargarPdf(id);
+        String nombre = notaCreditoService.nombreArchivoPdf(nota);
+        return ResponseEntity.ok()
+                .header(HttpHeaders.CONTENT_DISPOSITION, "attachment; filename=\"" + nombre + "\"")
+                .contentType(MediaType.APPLICATION_PDF)
+                .body(pdf);
     }
 
     @PostMapping("/{id}/sincronizar")

@@ -1,5 +1,8 @@
 package com.vendelote.dto;
 
+import java.math.BigDecimal;
+import java.util.List;
+
 import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
 import com.fasterxml.jackson.annotation.JsonProperty;
 
@@ -41,6 +44,37 @@ public class FacturaApiRespuestaDTO {
         private String sunatDescription;
 
         private Sunat sunat;
+
+        /** Presente en GET /facturas/{id}; permite replicar ítems exactos en NC. */
+        private Totales totales;
+
+        private List<Item> items;
+    }
+
+    @Data
+    @JsonIgnoreProperties(ignoreUnknown = true)
+    public static class Totales {
+        private BigDecimal total;
+    }
+
+    @Data
+    @JsonIgnoreProperties(ignoreUnknown = true)
+    public static class Item {
+        private String codigo;
+        private String descripcion;
+        private String unidad;
+        private BigDecimal cantidad;
+
+        @JsonProperty("precio_unitario")
+        private BigDecimal precioUnitario;
+
+        @JsonProperty("valor_unitario")
+        private BigDecimal valorUnitario;
+
+        private BigDecimal igv;
+
+        @JsonProperty("total")
+        private BigDecimal total;
     }
 
     @Data

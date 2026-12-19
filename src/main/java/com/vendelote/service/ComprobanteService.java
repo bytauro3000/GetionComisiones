@@ -35,6 +35,7 @@ import com.vendelote.repository.ComprobanteRepository;
 import com.vendelote.repository.DetalleComprobanteRepository;
 import com.vendelote.repository.EmpresaRepository;
 import com.vendelote.repository.LoteRepository;
+import com.vendelote.repository.NotaCreditoRepository;
 import com.vendelote.repository.PagoComisionRepository;
 import com.vendelote.security.TenantContext;
 
@@ -63,6 +64,7 @@ public class ComprobanteService {
     private final ComisionRepository comisionRepository;
     private final LoteRepository loteRepository;
     private final EmpresaRepository empresaRepository;
+    private final NotaCreditoRepository notaCreditoRepository;
     private final IntegracionSunatService integracionService;
     private final SunatApiClient sunatApiClient;
     private final VentaService ventaService;
@@ -326,6 +328,7 @@ public class ComprobanteService {
             // Se guarda el monto de línea SIN IGV (el IGV va al total).
             detalle.setMonto(linea.monto().multiply(CIEN)
                     .divide(PORCENTAJE_IGV.add(CIEN), 2, RoundingMode.HALF_UP));
+            detalle.setMontoConIgv(linea.monto().setScale(2, RoundingMode.HALF_UP));
             detalleRepository.save(detalle);
         }
         for (PagoComision pago : pagos) {
@@ -354,9 +357,14 @@ public class ComprobanteService {
                 Integer.valueOf(comprobante.getIdApiSunat()));
 
         if (respuesta.getDatos() != null) {
-        comprobante.setEstado(estadoDesdeSunat(respuesta.getEstadoSunat()));
-        comprobante.setSunatCodigo(respuesta.getCodigoSunat());
-        comprobante.setSunatDescripcion(respuesta.getDescripcionSunat());
+            EstadoComprobante estado = estadoDesdeSunat(respuesta.getEstadoSunat());
+            boolean anuladaPorNc = estado == EstadoComprobante.ACEPTADO
+                    && notaCreditoRepository.existsByIdVendedorAndIdComprobanteAfectadoAndEstadoIn(
+                            comprobante.getIdVendedor(), comprobante.getId(),
+                            List.of(EstadoComprobante.ACEPTADO));
+            comprobante.setEstado(anuladaPorNc ? EstadoComprobante.ANULADO : estado);
+            comprobante.setSunatCodigo(respuesta.getCodigoSunat());
+            comprobante.setSunatDescripcion(respuesta.getDescripcionSunat());
             if (comprobante.getSerie() == null && respuesta.getDatos().getSerie() != null) {
                 comprobante.setSerie(respuesta.getDatos().getSerie());
             }

@@ -49,7 +49,8 @@ public class FacturaApiRespuestaDTO {
         private String estado;
         private String codigo;
         private String descripcion;
-        private String notas;
+        /** api-sunat devuelve notas como array (o null), no como texto. */
+        private Object notas;
         private String hashCpe;
     }
 

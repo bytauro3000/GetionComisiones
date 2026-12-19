@@ -29,6 +29,8 @@ public class ComprobanteListadoDTO {
     private boolean aplicaDetraccion;
     private BigDecimal montoDetraccion;
     private String estado;
+    private String sunatCodigo;
+    private String sunatDescripcion;
     private List<PagoComisionDTO> pagos;
     private LocalDateTime fechaRegistro;
 }

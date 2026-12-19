@@ -107,6 +107,14 @@ public class Comprobante implements TenantEntity {
     @Column(name = "estado", nullable = false, length = 20)
     private EstadoComprobante estado = EstadoComprobante.EMITIDO;
 
+    /** Último código SUNAT recibido (p. ej. 0, CERT_ERROR). */
+    @Column(name = "sunat_codigo", length = 50)
+    private String sunatCodigo;
+
+    /** Descripción de la respuesta de SUNAT (motivo de rechazo/aceptación). */
+    @Column(name = "sunat_descripcion", length = 500)
+    private String sunatDescripcion;
+
     @CreationTimestamp
     @Column(name = "fecha_registro", nullable = false, updatable = false)
     private LocalDateTime fechaRegistro;

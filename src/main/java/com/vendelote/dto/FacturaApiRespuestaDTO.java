@@ -39,9 +39,45 @@ public class FacturaApiRespuestaDTO {
 
         @JsonProperty("sunat_description")
         private String sunatDescription;
+
+        private Sunat sunat;
+    }
+
+    @Data
+    @JsonIgnoreProperties(ignoreUnknown = true)
+    public static class Sunat {
+        private String estado;
+        private String codigo;
+        private String descripcion;
+        private String notas;
+        private String hashCpe;
     }
 
     public boolean esExito() {
         return "exito".equalsIgnoreCase(estado);
+    }
+
+    public String getEstadoSunat() {
+        if (datos == null) return null;
+        if (datos.getSunatStatus() != null && !datos.getSunatStatus().isBlank()) {
+            return datos.getSunatStatus();
+        }
+        return datos.getSunat() != null ? datos.getSunat().getEstado() : null;
+    }
+
+    public String getCodigoSunat() {
+        if (datos == null) return null;
+        if (datos.getSunatCode() != null && !datos.getSunatCode().isBlank()) {
+            return datos.getSunatCode();
+        }
+        return datos.getSunat() != null ? datos.getSunat().getCodigo() : null;
+    }
+
+    public String getDescripcionSunat() {
+        if (datos == null) return null;
+        if (datos.getSunatDescription() != null && !datos.getSunatDescription().isBlank()) {
+            return datos.getSunatDescription();
+        }
+        return datos.getSunat() != null ? datos.getSunat().getDescripcion() : null;
     }
 }

@@ -312,7 +312,9 @@ public class ComprobanteService {
         comprobante.setSerie(respuesta.getDatos().getSerie() != null
                 ? respuesta.getDatos().getSerie() : config.getSerieFactura());
         comprobante.setCorrelativo(respuesta.getDatos().getCorrelativo());
-        comprobante.setEstado(estadoDesdeSunat(respuesta.getDatos().getSunatStatus()));
+        comprobante.setEstado(estadoDesdeSunat(respuesta.getEstadoSunat()));
+        comprobante.setSunatCodigo(respuesta.getCodigoSunat());
+        comprobante.setSunatDescripcion(respuesta.getDescripcionSunat());
         Comprobante guardado = comprobanteRepository.save(comprobante);
 
         for (DetalleLinea linea : lineas) {
@@ -352,7 +354,9 @@ public class ComprobanteService {
                 Integer.valueOf(comprobante.getIdApiSunat()));
 
         if (respuesta.getDatos() != null) {
-            comprobante.setEstado(estadoDesdeSunat(respuesta.getDatos().getSunatStatus()));
+        comprobante.setEstado(estadoDesdeSunat(respuesta.getEstadoSunat()));
+        comprobante.setSunatCodigo(respuesta.getCodigoSunat());
+        comprobante.setSunatDescripcion(respuesta.getDescripcionSunat());
             if (comprobante.getSerie() == null && respuesta.getDatos().getSerie() != null) {
                 comprobante.setSerie(respuesta.getDatos().getSerie());
             }
@@ -407,6 +411,7 @@ public class ComprobanteService {
                 empresa != null ? empresa.getRuc() : "",
                 c.getSubtotal(), c.getIgv(), c.getTotal(), c.getConcepto(),
                 c.isAplicaDetraccion(), c.getMontoDetraccion(), c.getEstado().name(),
+                c.getSunatCodigo(), c.getSunatDescripcion(),
                 pagos, c.getFechaRegistro());
     }
 

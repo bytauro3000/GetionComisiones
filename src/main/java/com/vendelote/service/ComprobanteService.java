@@ -27,6 +27,7 @@ import com.vendelote.entity.PagoComision;
 import com.vendelote.enums.EstadoComprobante;
 import com.vendelote.enums.EstadoPago;
 import com.vendelote.enums.TipoComprobante;
+import com.vendelote.enums.TipoPago;
 import com.vendelote.exception.NegocioException;
 import com.vendelote.repository.ComisionRepository;
 import com.vendelote.repository.ComprobantePagoRepository;
@@ -210,11 +211,16 @@ public class ComprobanteService {
                     .reduce(BigDecimal.ZERO, BigDecimal::add)
                     .setScale(2, RoundingMode.HALF_UP);
             lineas.add(new DetalleLinea(
-                    "Comisión de intermediación - " + etiqueta, montoLinea));
+                    descripcionLinea(lote, entrada.getValue(), etiqueta), montoLinea));
         }
 
-        StringBuilder concepto = new StringBuilder("Servicio de intermediación - comisiones: ");
-        concepto.append(String.join(", ", etiquetas));
+        StringBuilder concepto;
+        if (lineas.size() == 1) {
+            concepto = new StringBuilder(lineas.get(0).descripcion());
+        } else {
+            concepto = new StringBuilder("Servicio de intermediación - comisiones: ");
+            concepto.append(String.join(", ", etiquetas));
+        }
         if (dto.getConcepto() != null && !dto.getConcepto().isBlank()) {
             concepto.append(" | ").append(dto.getConcepto().trim());
         }
@@ -431,6 +437,28 @@ public class ComprobanteService {
 
     private <T> Map<Integer, T> porId(List<T> entidades, java.util.function.Function<T, Integer> idExtractor) {
         return entidades.stream().collect(Collectors.toMap(idExtractor, e -> e, (a, b) -> a));
+    }
+
+    /**
+     * La primera comisión (anticipo) describe la cuota inicial del lote.
+     * Las demás cuotas mantienen la descripción general de intermediación.
+     */
+    private String descripcionLinea(Lote lote, List<PagoComision> pagos, String etiqueta) {
+        boolean soloAnticipo = pagos != null && !pagos.isEmpty()
+                && pagos.stream().allMatch(p -> p.getTipo() == TipoPago.ANTICIPO);
+        if (!soloAnticipo || lote == null) {
+            return "Comisión de intermediación - " + etiqueta;
+        }
+
+        String programa = lote.getProyecto() != null
+                ? lote.getProyecto().trim().toUpperCase(java.util.Locale.ROOT) : "";
+        if (!programa.startsWith("PROGRAMA DE VIVIENDA")) {
+            programa = ("PROGRAMA DE VIVIENDA " + programa).trim();
+        }
+        return "PAGO DE COMISION POR LA CUOTA INICIAL DE LA MZ."
+                + lote.getManzana().trim().toUpperCase(java.util.Locale.ROOT)
+                + " LT." + lote.getNumero().trim().toUpperCase(java.util.Locale.ROOT)
+                + " DEL " + programa;
     }
 
     private record DetalleLinea(String descripcion, BigDecimal monto) {

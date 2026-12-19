@@ -22,6 +22,7 @@ import com.vendelote.dto.TipoCambioVentaDTO;
 import com.vendelote.exception.NegocioException;
 
 import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
 
 /**
  * Tipos de cambio SBS (S/ por US$) desde BCRPData.
@@ -36,10 +37,14 @@ import lombok.RequiredArgsConstructor;
  */
 @Service
 @RequiredArgsConstructor
+@Slf4j
 public class TipoCambioService {
 
     private static final String SERIE_COMPRA = "PD04639PD";
     private static final String SERIE_VENTA = "PD04640PD";
+    private static final String SUNAT_TC_URL =
+            "https://e-consulta.sunat.gob.pe/cl-at-ittipcam/tcS01Alias/listarTipoCambio";
+    private static final DateTimeFormatter SUNAT_FECHA = DateTimeFormatter.ofPattern("dd/MM/yyyy");
     private static final long TTL_MS = 6L * 60L * 60L * 1000L;
     private static final String FUENTE = "BCRP - SBS";
     private static final ZoneId LIMA = ZoneId.of("America/Lima");
@@ -99,22 +104,72 @@ public class TipoCambioService {
      * confirmación manual en lugar de usar en silencio un día más antiguo.
      */
     public TipoCambioVentaDTO obtenerVentaInfo(LocalDate fecha) {
-        LocalDate hoy = LocalDate.now(LIMA);
-        LocalDate fechaEval = fecha == null ? hoy : fecha;
+        LocalDate fechaEval = fecha == null ? LocalDate.now(LIMA) : fecha;
+
+        // Fuente principal: tabla oficial de SUNAT para la fecha exacta.
+        // SUNAT ya aplica el cierre SBS del día hábil anterior y repite el
+        // último valor en días sin publicación (fines de semana/feriados).
+        try {
+            BigDecimal ventaSunat = consultarVentaSunat(fechaEval);
+            return new TipoCambioVentaDTO(
+                    ventaSunat, fechaEval, fechaEval, false, "SUNAT - TC oficial");
+        } catch (Exception e) {
+            log.warn("No se pudo leer el TC oficial SUNAT para {}: {}", fechaEval, e.getMessage());
+        }
+
+        // Respaldo: BCRPData (SBS) con el cierre del día hábil anterior.
         LocalDate fechaEsperada = diaHabilAnterior(fechaEval);
         TasaFecha tasa;
         try {
-            // Solo se toma el cierre SBS del día anterior a la emisión.
             tasa = consultarSerie(SERIE_VENTA, fechaEsperada.minusDays(14), fechaEsperada);
         } catch (Exception e) {
             throw new NegocioException(
-                    "No se pudo obtener el tipo de cambio venta SBS del BCRP para la fecha "
+                    "No se pudo obtener el tipo de cambio venta oficial para la fecha "
                             + fechaEval.format(FECHA_LIMA) + ". Intente más tarde.");
         }
 
         boolean requiereConfirmacion = tasa.fecha().isBefore(fechaEsperada);
         return new TipoCambioVentaDTO(
                 tasa.valor(), tasa.fecha(), fechaEsperada, requiereConfirmacion, FUENTE);
+    }
+
+    /** POST /tcS01Alias/listarTipoCambio: TC oficial SUNAT (código V = venta). */
+    private BigDecimal consultarVentaSunat(LocalDate fecha) throws Exception {
+        // SUNAT espera el mes en base 0 (0 = enero, 11 = diciembre).
+        String body = "{\"anio\":" + fecha.getYear()
+                + ",\"mes\":" + (fecha.getMonthValue() - 1)
+                + ",\"token\":\"x\"}";
+        HttpRequest request = HttpRequest.newBuilder(URI.create(SUNAT_TC_URL))
+                .timeout(Duration.ofSeconds(12))
+                .header("Content-Type", "application/json; charset=utf-8")
+                .header("Accept", "application/json, text/javascript, */*; q=0.01")
+                .header("User-Agent", "Mozilla/5.0 (Windows NT 10.0; Win64; x64) "
+                        + "AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36")
+                .header("Referer", "https://e-consulta.sunat.gob.pe/cl-at-ittipcam/tcS01Alias")
+                .header("X-Requested-With", "XMLHttpRequest")
+                .POST(HttpRequest.BodyPublishers.ofString(body))
+                .build();
+        HttpResponse<String> response = http.send(request,
+                HttpResponse.BodyHandlers.ofString());
+        if (response.statusCode() >= 400) {
+            throw new IllegalStateException("SUNAT HTTP " + response.statusCode());
+        }
+
+        JsonNode rows = objectMapper.readTree(response.body());
+        if (!rows.isArray()) {
+            throw new IllegalStateException("SUNAT no devolvió el listado de tipo de cambio");
+        }
+        String fechaSunat = fecha.format(SUNAT_FECHA);
+        for (JsonNode row : rows) {
+            if (fechaSunat.equals(row.path("fecPublica").asText(""))
+                    && "V".equalsIgnoreCase(row.path("codTipo").asText(""))) {
+                String valor = row.path("valTipo").asText("").replace(',', '.').trim();
+                if (!valor.isEmpty()) {
+                    return new BigDecimal(valor).setScale(4, RoundingMode.HALF_UP);
+                }
+            }
+        }
+        throw new IllegalStateException("SUNAT no devolvió el TC venta del " + fechaSunat);
     }
 
     public TipoCambioDTO obtener() {

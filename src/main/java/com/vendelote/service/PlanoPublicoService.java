@@ -70,12 +70,14 @@ public class PlanoPublicoService {
         if (programa == null || lote.getEstado() == null) {
             return null;
         }
+        String estadoPublico = lote.getEstado() == com.vendelote.enums.EstadoLote.RESERVADO_JEFE
+                ? "RESERVADO" : lote.getEstado().name();
         return new LotePublicoDTO(
                 programa,
                 lote.getProyecto(),
                 lote.getManzana(),
                 lote.getNumero(),
-                lote.getEstado().name()
+                estadoPublico
         );
     }
 

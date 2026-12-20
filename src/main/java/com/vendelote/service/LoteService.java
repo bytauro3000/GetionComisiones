@@ -127,7 +127,16 @@ public class LoteService {
 
         aplicar(lote, dto, empresa, proyecto);
         if (dto.getEstado() != null && !dto.getEstado().isBlank()) {
-            lote.setEstado(estadoDesde(dto.getEstado()));
+            EstadoLote nuevo = estadoDesde(dto.getEstado());
+            lote.setEstado(nuevo);
+            if (nuevo == EstadoLote.RESERVADO_JEFE) {
+                separacionService.cerrarPorLote(lote.getId());
+                lote.setFechaVinceSeparacion(null);
+                lote.setMontoSeparacion(null);
+                lote.setSeparacionAjena(false);
+                lote.setClienteSeparacion(null);
+                lote.setNotaSeparacion(null);
+            }
         }
         return loteRepository.save(lote);
     }
@@ -362,7 +371,7 @@ public class LoteService {
         try {
             return EstadoLote.valueOf(valor.trim().toUpperCase(java.util.Locale.ROOT));
         } catch (Exception e) {
-            throw new NegocioException("Estado no válido: use DISPONIBLE, RESERVADO o VENDIDO");
+            throw new NegocioException("Estado no válido: use DISPONIBLE, RESERVADO, RESERVADO_JEFE o VENDIDO");
         }
     }
 

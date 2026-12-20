@@ -274,7 +274,8 @@ public class ProformaService {
             Lote lote = loteRepository.findByIdAndIdVendedor(item.getIdLote(), idV)
                     .orElseThrow(() -> new NegocioException("Lote no encontrado"));
             if (lote.getEstado() == EstadoLote.VENDIDO
-                    || lote.getEstado() == EstadoLote.RESERVADO) {
+                    || lote.getEstado() == EstadoLote.RESERVADO
+                    || lote.getEstado() == EstadoLote.RESERVADO_JEFE) {
                 throw new NegocioException("El lote " + lote.getManzana() + "-" + lote.getNumero()
                         + " no está disponible (vendido o separado)");
             }

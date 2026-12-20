@@ -53,7 +53,7 @@ public class LoteDTO {
     @Max(value = 170, message = "El máximo de cuotas es 170")
     private Integer numCuotas;
 
-    /** DISPONIBLE | RESERVADO | VENDIDO (opcional, por defecto DISPONIBLE). */
-    @Pattern(regexp = "DISPONIBLE|RESERVADO|VENDIDO", message = "Estado no válido")
+    /** DISPONIBLE | RESERVADO | RESERVADO_JEFE | VENDIDO (opcional, por defecto DISPONIBLE). */
+    @Pattern(regexp = "DISPONIBLE|RESERVADO|RESERVADO_JEFE|VENDIDO", message = "Estado no válido")
     private String estado;
 }

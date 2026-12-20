@@ -13,7 +13,7 @@ import lombok.Data;
 public class LoteEstadoDTO {
 
     @NotBlank(message = "El estado es obligatorio")
-    @Pattern(regexp = "DISPONIBLE|RESERVADO|VENDIDO", message = "Estado no válido")
+    @Pattern(regexp = "DISPONIBLE|RESERVADO|RESERVADO_JEFE|VENDIDO", message = "Estado no válido")
     private String estado;
 
     /** Motivo del cambio (visible al marcar VENDIDO manualmente). */

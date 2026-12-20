@@ -406,6 +406,10 @@ public class VentaService {
                 throw new NegocioException("El lote Mz." + lote.getManzana()
                         + " Lt." + lote.getNumero() + " ya está vendido");
             }
+            if (lote.getEstado() == EstadoLote.RESERVADO_JEFE) {
+                throw new NegocioException("El lote Mz." + lote.getManzana()
+                        + " Lt." + lote.getNumero() + " está reservado por la jefa (control interno)");
+            }
             if (ventaLoteRepository.existsByVenta_IdVendedorAndIdLoteAndVenta_Estado(
                     idV, lote.getId(), EstadoVenta.ACTIVA)) {
                 throw new NegocioException("El lote Mz." + lote.getManzana()

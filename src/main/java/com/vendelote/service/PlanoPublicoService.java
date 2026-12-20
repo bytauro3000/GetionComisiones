@@ -98,6 +98,9 @@ public class PlanoPublicoService {
         if (n.contains("PRUDENCIA")) {
             return "PV";
         }
+        if (n.contains("VINA IMPERIAL")) {
+            return "VI";
+        }
         return null;
     }
 }

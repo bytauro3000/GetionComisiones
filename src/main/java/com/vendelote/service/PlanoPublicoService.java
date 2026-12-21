@@ -101,6 +101,9 @@ public class PlanoPublicoService {
         if (n.contains("VINA IMPERIAL")) {
             return "VI";
         }
+        if (n.contains("VILLAS DE LA MOLINA") || n.contains("VILLA DE LA MOLINA")) {
+            return "VM";
+        }
         return null;
     }
 }

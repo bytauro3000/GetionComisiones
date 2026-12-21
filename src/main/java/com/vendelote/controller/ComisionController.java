@@ -16,6 +16,7 @@ import com.vendelote.dto.CobrarPagosDTO;
 import com.vendelote.dto.ComisionListadoDTO;
 import com.vendelote.dto.ComisionRepartoDTO;
 import com.vendelote.dto.ComisionRepartoSocioDTO;
+import com.vendelote.dto.FacturadoExternoDTO;
 import com.vendelote.enums.AccionAuditoria;
 import com.vendelote.service.AuditoriaService;
 import com.vendelote.service.ComisionService;
@@ -78,6 +79,20 @@ public class ComisionController {
         ComisionListadoDTO resultado = comisionService.revertirCobro(id, idPago);
         auditoriaService.registrar(AccionAuditoria.ACTUALIZAR, "Comision", id,
                 "Cobro revertido: pago #" + idPago);
+        return ResponseEntity.ok(resultado);
+    }
+
+    @PostMapping("/{id}/pagos/{idPago}/facturado-externo")
+    public ResponseEntity<ComisionListadoDTO> marcarFacturadoExterno(
+            @PathVariable Integer id,
+            @PathVariable Integer idPago,
+            @RequestBody FacturadoExternoDTO dto) {
+        ComisionListadoDTO resultado = comisionService.marcarFacturadoExterno(
+                id, idPago, dto.isFacturadoExterno());
+        auditoriaService.registrar(AccionAuditoria.ACTUALIZAR, "Comision", id,
+                "Pago #" + idPago + (dto.isFacturadoExterno()
+                        ? " marcado como ya facturado externamente"
+                        : " habilitado nuevamente para facturación"));
         return ResponseEntity.ok(resultado);
     }
 }

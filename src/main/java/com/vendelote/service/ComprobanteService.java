@@ -91,6 +91,7 @@ public class ComprobanteService {
         Integer idV = TenantContext.idVendedorRequerido();
         List<PagoComision> pagos = pagoRepository
                 .findByIdVendedorAndEstadoOrderByFechaPagoDesc(idV, EstadoPago.PAGADO).stream()
+                .filter(p -> !p.isFacturadoExterno())
                 .filter(p -> !comprobantePagoRepository
                         .existsByIdPagoAndIdVendedorAndLiberadoFalse(p.getId(), idV))
                 .toList();
@@ -166,6 +167,9 @@ public class ComprobanteService {
                     .orElseThrow(() -> new NegocioException("Pago no encontrado: #" + idPago));
             if (pago.getEstado() != EstadoPago.PAGADO) {
                 throw new NegocioException("El pago #" + idPago + " no está cobrado (solo se facturan pagos cobrados)");
+            }
+            if (pago.isFacturadoExterno()) {
+                throw new NegocioException("El pago #" + idPago + " está marcado como ya facturado externamente");
             }
             if (comprobantePagoRepository
                     .existsByIdPagoAndIdVendedorAndLiberadoFalse(idPago, idV)) {
@@ -293,7 +297,7 @@ public class ComprobanteService {
             Map<String, Object> item = new LinkedHashMap<>();
             item.put("codigo", "C" + String.format("%03d", correlativoItem++));
             item.put("descripcion", linea.descripcion());
-            item.put("unidad", "NIU"); // unidad (UN/CEFACT)
+            item.put("unidad", "ZZ"); // servicio (UN/CEFACT)
             item.put("cantidad", 1);
             // precio_unitario CON IGV: el monto de la comisión ya lo incluye.
             item.put("precio_unitario", linea.monto().setScale(2, RoundingMode.HALF_UP));

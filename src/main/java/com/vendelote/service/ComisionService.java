@@ -234,9 +234,37 @@ public class ComisionService {
         pago.setFechaPago(null);
         pago.setFormaPago(null);
         pago.setReferencia(null);
+        pago.setFacturadoExterno(false);
         pagoRepository.save(pago);
 
         recalcularEstado(comision);
+        return obtener(comision.getId());
+    }
+
+    /**
+     * Marca/desmarca un pago como ya facturado fuera del sistema (SUNAT SOL).
+     * Los pagos marcados no aparecen en "Emitir factura".
+     */
+    @Transactional
+    public ComisionListadoDTO marcarFacturadoExterno(Integer idComision, Integer idPago, boolean facturadoExterno) {
+        Comision comision = buscar(idComision);
+        PagoComision pago = pagoRepository.findByIdAndIdVendedor(idPago, comision.getIdVendedor())
+                .orElseThrow(() -> new NegocioException("Pago no encontrado"));
+        if (!pago.getIdComision().equals(comision.getId())) {
+            throw new NegocioException("El pago no pertenece a esta comisión");
+        }
+        if (facturadoExterno) {
+            if (pago.getEstado() != EstadoPago.PAGADO) {
+                throw new NegocioException("Solo los pagos cobrados pueden marcarse como ya facturados");
+            }
+            if (comprobantePagoRepository
+                    .existsByIdPagoAndIdVendedorAndLiberadoFalse(pago.getId(), pago.getIdVendedor())) {
+                throw new NegocioException(
+                        "El pago ya está incluido en una factura emitida; primero anula la factura con nota de crédito");
+            }
+        }
+        pago.setFacturadoExterno(facturadoExterno);
+        pagoRepository.save(pago);
         return obtener(comision.getId());
     }
 

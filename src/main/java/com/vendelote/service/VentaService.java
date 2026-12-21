@@ -686,7 +686,8 @@ public class VentaService {
                 p.getId(), p.getIdComision(), p.getTipo().name(), p.getNumeroCuota(), p.getMonto(),
                 p.getFechaProgramada(), p.getFechaPago(), p.getEstado().name(),
                 p.getFormaPago() != null ? p.getFormaPago().name() : null,
-                p.getReferencia(), p.getNotas(), p.getFechaRegistro());
+                p.getReferencia(), p.getNotas(), p.getFechaRegistro(),
+            p.isFacturadoExterno());
     }
 
     // ── Helpers ────────────────────────────────────────────────────────────────

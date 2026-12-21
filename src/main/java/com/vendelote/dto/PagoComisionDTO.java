@@ -24,4 +24,5 @@ public class PagoComisionDTO {
     private String referencia;
     private String notas;
     private LocalDateTime fechaRegistro;
+    private boolean facturadoExterno;
 }

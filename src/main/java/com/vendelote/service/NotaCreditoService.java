@@ -323,7 +323,7 @@ public class NotaCreditoService {
             Map<String, Object> item = new LinkedHashMap<>();
             item.put("codigo", "C" + String.format("%03d", n++));
             item.put("descripcion", descripcion);
-            item.put("unidad", "NIU");
+            item.put("unidad", "ZZ");
             item.put("cantidad", 1);
             item.put("precio_unitario", precios.get(i));
             item.put("tip_afe_igv", "10");
@@ -342,9 +342,7 @@ public class NotaCreditoService {
                     ? item.getCodigo() : "C" + String.format("%03d", n));
             ncItem.put("descripcion", item.getDescripcion() != null
                     ? item.getDescripcion() : "ANULACION DE FACTURA");
-            String unidad = item.getUnidad();
-            ncItem.put("unidad", unidad == null || unidad.isBlank()
-                    || "ZZ".equalsIgnoreCase(unidad) ? "NIU" : unidad);
+            ncItem.put("unidad", "ZZ");
             ncItem.put("cantidad", item.getCantidad() != null ? item.getCantidad() : BigDecimal.ONE);
             ncItem.put("precio_unitario", item.getPrecioUnitario());
             ncItem.put("tip_afe_igv", "10");

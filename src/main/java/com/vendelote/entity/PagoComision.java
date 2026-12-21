@@ -91,6 +91,10 @@ public class PagoComision implements TenantEntity {
     @Column(name = "notas", length = 200)
     private String notas;
 
+    /** true = ya fue facturado fuera del sistema (no debe aparecer para facturar). */
+    @Column(name = "facturado_externo", nullable = false)
+    private boolean facturadoExterno = false;
+
     @CreationTimestamp
     @Column(name = "fecha_registro", nullable = false, updatable = false)
     private LocalDateTime fechaRegistro;

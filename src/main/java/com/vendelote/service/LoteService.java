@@ -337,7 +337,7 @@ public class LoteService {
         if (numCuotas == null) {
             return;
         }
-        int maximo = esPrudenciaIV(proyecto.getNombre())
+        int maximo = permiteCuotasHasta170(proyecto.getNombre())
                 ? MAX_CUOTAS_PRUDENCIA_IV
                 : MAX_CUOTAS_DEFAULT;
         if (numCuotas > maximo) {
@@ -346,15 +346,16 @@ public class LoteService {
         }
     }
 
-    private boolean esPrudenciaIV(String nombre) {
+    private boolean permiteCuotasHasta170(String nombre) {
         if (nombre == null) {
             return false;
         }
         String normalizado = Normalizer.normalize(nombre, Normalizer.Form.NFD)
                 .replaceAll("\\p{M}", "")
                 .toUpperCase(Locale.ROOT);
-        return normalizado.contains("PRUDENCIA")
-                && PRUDENCIA_IV.matcher(normalizado).find();
+        return (normalizado.contains("PRUDENCIA")
+                && PRUDENCIA_IV.matcher(normalizado).find())
+                || normalizado.contains("VINA IMPERIAL");
     }
 
     /**

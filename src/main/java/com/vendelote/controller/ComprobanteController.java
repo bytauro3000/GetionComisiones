@@ -105,6 +105,17 @@ public class ComprobanteController {
                 .body(pdf);
     }
 
+    @GetMapping(value = "/notas-credito/{id}/xml", produces = MediaType.APPLICATION_XML_VALUE)
+    public ResponseEntity<byte[]> descargarXmlNotaCredito(@PathVariable Integer id) {
+        NotaCredito nota = notaCreditoService.buscar(id);
+        byte[] xml = notaCreditoService.descargarXml(id);
+        String nombre = notaCreditoService.nombreArchivoXml(nota);
+        return ResponseEntity.ok()
+                .header(HttpHeaders.CONTENT_DISPOSITION, "attachment; filename=\"" + nombre + "\"")
+                .contentType(MediaType.APPLICATION_XML)
+                .body(xml);
+    }
+
     @PostMapping("/{id}/sincronizar")
     public ResponseEntity<ComprobanteListadoDTO> sincronizar(@PathVariable Integer id) {
         ComprobanteListadoDTO resultado = comprobanteService.sincronizar(id);

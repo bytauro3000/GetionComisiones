@@ -227,6 +227,32 @@ public class NotaCreditoService {
                 + (nota.getCorrelativo() != null ? nota.getCorrelativo() : nota.getId()) + ".pdf";
     }
 
+    public byte[] descargarXml(Integer id) {
+        NotaCredito nota = buscar(id);
+        if (nota.getIdApiSunat() == null || nota.getIdApiSunat().isBlank()) {
+            throw new NegocioException("La nota de crédito no fue emitida ante api-sunat");
+        }
+        IntegracionSunat config = integracionService.requerirParaEmitir();
+        return sunatApiClient.descargarXmlNotaCredito(
+                sunatApiClient.urlBase(config.getApiUrl()),
+                config.getApiKey(), config.getApiSecret(),
+                Integer.valueOf(nota.getIdApiSunat()));
+    }
+
+    public String nombreArchivoXml(NotaCredito nota) {
+        String serie = nota.getSerie() != null ? nota.getSerie() : "FC01";
+        String correlativo = nota.getCorrelativo();
+        if (correlativo == null || correlativo.isBlank()) {
+            correlativo = String.valueOf(nota.getId());
+        }
+        try {
+            correlativo = String.format("%06d", Integer.parseInt(correlativo.trim()));
+        } catch (NumberFormatException ignored) {
+            // Se conserva el correlativo tal cual si no es numérico.
+        }
+        return serie + "-" + correlativo + ".xml";
+    }
+
     @Transactional(readOnly = true)
     public NotaCredito buscar(Integer id) {
         return notaCreditoRepository.findByIdAndIdVendedor(id, TenantContext.idVendedorRequerido())

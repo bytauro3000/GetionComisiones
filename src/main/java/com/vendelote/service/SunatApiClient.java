@@ -144,6 +144,28 @@ public class SunatApiClient {
         return descargarPdfDe(baseUrl + "/notas-credito/" + id + "/pdf", apiKey, apiSecret);
     }
 
+    /** GET /notas-credito/{id}/xml — XML firmado de la nota de crédito. */
+    public byte[] descargarXmlNotaCredito(String baseUrl, String apiKey, String apiSecret, Integer id) {
+        return descargarXmlDe(baseUrl + "/notas-credito/" + id + "/xml", apiKey, apiSecret);
+    }
+
+    private byte[] descargarXmlDe(String uri, String apiKey, String apiSecret) {
+        try {
+            return restClient.get()
+                    .uri(uri)
+                    .header("X-Api-Key", apiKey)
+                    .header("X-Api-Secret", apiSecret)
+                    .accept(MediaType.APPLICATION_XML)
+                    .retrieve()
+                    .body(byte[].class);
+        } catch (RestClientResponseException e) {
+            throw new NegocioException("No se pudo descargar el XML (SUNAT aún no lo tiene disponible)");
+        } catch (RestClientException e) {
+            log.warn("api-sunat no disponible (xml): {}", e.getMessage());
+            throw new NegocioException("El servicio de facturación no está disponible");
+        }
+    }
+
     private byte[] descargarPdfDe(String uri, String apiKey, String apiSecret) {
         try {
             return restClient.get()

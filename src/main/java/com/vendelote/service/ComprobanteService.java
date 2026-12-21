@@ -510,15 +510,24 @@ public class ComprobanteService {
             return "Comisión de intermediación - " + etiqueta;
         }
 
-        String programa = lote.getProyecto() != null
-                ? lote.getProyecto().trim().toUpperCase(java.util.Locale.ROOT) : "";
-        if (!programa.startsWith("PROGRAMA DE VIVIENDA")) {
-            programa = ("PROGRAMA DE VIVIENDA " + programa).trim();
-        }
+        String programa = programaDescripcion(lote.getProyecto());
         return "PAGO DE COMISION POR LA CUOTA INICIAL DE LA MZ."
                 + lote.getManzana().trim().toUpperCase(java.util.Locale.ROOT)
                 + " LT." + lote.getNumero().trim().toUpperCase(java.util.Locale.ROOT)
                 + " DEL " + programa;
+    }
+
+    private String programaDescripcion(String proyecto) {
+        String normalizado = proyecto != null
+                ? proyecto.trim().toUpperCase(java.util.Locale.ROOT) : "";
+        if (normalizado.contains("PRUDENCIA")
+                && !normalizado.matches(".*\\b(IV|4|4TA|CUARTA)\\b.*")) {
+            return "PROGRAMA RESIDENCIAL PRUDENCIA V";
+        }
+        if (!normalizado.startsWith("PROGRAMA DE VIVIENDA")) {
+            normalizado = ("PROGRAMA DE VIVIENDA " + normalizado).trim();
+        }
+        return normalizado;
     }
 
     private record DetalleLinea(String descripcion, BigDecimal monto) {

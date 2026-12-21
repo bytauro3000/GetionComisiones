@@ -315,6 +315,7 @@ public class ComprobanteService {
             detraccion.put("cta_banco", config.getCtaBanco());
             detraccion.put("cod_medio_pago", config.getCodMedioPago());
             detraccion.put("monto", montoDetraccionPen);
+            detraccion.put("tipo_cambio", tipoCambioVenta);
             payload.put("detraccion", detraccion);
         }
 

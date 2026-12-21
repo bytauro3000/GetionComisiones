@@ -253,9 +253,9 @@ public class ComprobanteService {
                     .setScale(2, RoundingMode.HALF_UP);
             aplicaDetraccion = totalPen.compareTo(config.getUmbralDetraccion()) > 0;
             if (aplicaDetraccion) {
-                // El monto de detracción se trabaja con un decimal (S/ 156.3).
+                // El monto de detracción se redondea en soles sin decimales (ej: S/ 157).
                 montoDetraccionPen = totalPen.multiply(config.getPorcentajeDetraccion())
-                        .divide(CIEN, 1, RoundingMode.HALF_UP);
+                        .divide(CIEN, 0, RoundingMode.HALF_UP);
                 // Equivalente en USD para la liquidación interna de socios.
                 montoDetraccion = total.multiply(config.getPorcentajeDetraccion())
                         .divide(CIEN, 2, RoundingMode.HALF_UP);

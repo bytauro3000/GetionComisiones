@@ -687,7 +687,7 @@ public class VentaService {
                 p.getFechaProgramada(), p.getFechaPago(), p.getEstado().name(),
                 p.getFormaPago() != null ? p.getFormaPago().name() : null,
                 p.getReferencia(), p.getNotas(), p.getFechaRegistro(),
-            p.isFacturadoExterno());
+            p.isFacturadoExterno(), p.getIdFacturaExterna());
     }
 
     // ── Helpers ────────────────────────────────────────────────────────────────

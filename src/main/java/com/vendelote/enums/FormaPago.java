@@ -6,5 +6,6 @@ public enum FormaPago {
     EFECTIVO,
     YAPE,
     PLIN,
+    CHEQUE,
     OTRO
 }

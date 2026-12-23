@@ -3,6 +3,9 @@ package com.vendelote.service;
 import java.math.BigDecimal;
 import java.math.RoundingMode;
 import java.time.LocalDate;
+import java.util.ArrayList;
+import java.util.Base64;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.stream.Collectors;
@@ -18,6 +21,7 @@ import com.vendelote.dto.PagoComisionDTO;
 import com.vendelote.entity.Cliente;
 import com.vendelote.entity.Comision;
 import com.vendelote.entity.Empresa;
+import com.vendelote.entity.FacturaExterna;
 import com.vendelote.entity.Lote;
 import com.vendelote.entity.PagoComision;
 import com.vendelote.entity.Usuario;
@@ -32,6 +36,7 @@ import com.vendelote.repository.ClienteRepository;
 import com.vendelote.repository.ComisionRepository;
 import com.vendelote.repository.ComprobantePagoRepository;
 import com.vendelote.repository.EmpresaRepository;
+import com.vendelote.repository.FacturaExternaRepository;
 import com.vendelote.repository.LoteRepository;
 import com.vendelote.repository.PagoComisionRepository;
 import com.vendelote.repository.UsuarioRepository;
@@ -51,6 +56,7 @@ public class ComisionService {
     private final ComisionRepository comisionRepository;
     private final PagoComisionRepository pagoRepository;
     private final ComprobantePagoRepository comprobantePagoRepository;
+    private final FacturaExternaRepository facturaExternaRepository;
     private final VentaRepository ventaRepository;
     private final LoteRepository loteRepository;
     private final ClienteRepository clienteRepository;
@@ -230,11 +236,16 @@ public class ComisionService {
             throw new NegocioException(
                     "No se puede revertir: el pago ya está incluido en un comprobante emitido");
         }
+        if (pago.getIdFacturaExterna() != null) {
+            throw new NegocioException(
+                    "No se puede revertir: el pago tiene una factura SOL registrada; primero quita esa factura");
+        }
         pago.setEstado(EstadoPago.PENDIENTE);
         pago.setFechaPago(null);
         pago.setFormaPago(null);
         pago.setReferencia(null);
         pago.setFacturadoExterno(false);
+        pago.setIdFacturaExterna(null);
         pagoRepository.save(pago);
 
         recalcularEstado(comision);
@@ -262,10 +273,93 @@ public class ComisionService {
                 throw new NegocioException(
                         "El pago ya está incluido en una factura emitida; primero anula la factura con nota de crédito");
             }
+            pago.setFacturadoExterno(true);
+            pagoRepository.save(pago);
+            return obtener(comision.getId());
         }
-        pago.setFacturadoExterno(facturadoExterno);
+
+        // Al desmarcar se desvincula y elimina el PDF SOL si ningún otro pago lo usa.
+        Integer idFactura = pago.getIdFacturaExterna();
+        pago.setFacturadoExterno(false);
+        pago.setIdFacturaExterna(null);
         pagoRepository.save(pago);
+        if (idFactura != null && !pagoRepository.existsByIdFacturaExterna(idFactura)) {
+            facturaExternaRepository.findByIdAndIdVendedor(idFactura, comision.getIdVendedor())
+                    .ifPresent(facturaExternaRepository::delete);
+        }
         return obtener(comision.getId());
+    }
+
+    /**
+     * Registra el PDF de una factura emitida en SUNAT SOL y marca los pagos
+     * indicados como ya facturados externamente.
+     */
+    @Transactional
+    public ComisionListadoDTO registrarFacturaExterna(Integer idComision, List<Integer> pagosIds,
+                                                      String nombreArchivo, byte[] contenido) {
+        Comision comision = buscar(idComision);
+        if (pagosIds == null || pagosIds.isEmpty()) {
+            throw new NegocioException("Seleccione al menos un pago para asociar la factura SOL");
+        }
+        if (contenido == null || contenido.length == 0) {
+            throw new NegocioException("El archivo PDF está vacío");
+        }
+        List<PagoComision> pagos = pagoRepository
+                .findByIdComisionAndIdVendedorOrderByFechaProgramadaAscNumeroCuotaAsc(
+                        comision.getId(), comision.getIdVendedor());
+        List<PagoComision> objetivo = new ArrayList<>();
+        for (Integer idPago : new LinkedHashSet<>(pagosIds)) {
+            PagoComision pago = pagos.stream()
+                    .filter(p -> p.getId().equals(idPago))
+                    .findFirst()
+                    .orElseThrow(() -> new NegocioException("El pago #" + idPago + " no pertenece a esta comisión"));
+            if (pago.getEstado() != EstadoPago.PAGADO) {
+                throw new NegocioException("El pago #" + idPago + " no está cobrado");
+            }
+            if (comprobantePagoRepository
+                    .existsByIdPagoAndIdVendedorAndLiberadoFalse(pago.getId(), pago.getIdVendedor())) {
+                throw new NegocioException(
+                        "El pago #" + idPago + " ya está incluido en una factura emitida");
+            }
+            objetivo.add(pago);
+        }
+
+        FacturaExterna factura = new FacturaExterna();
+        factura.setIdVendedor(comision.getIdVendedor());
+        factura.setIdComision(comision.getId());
+        factura.setNombreArchivo(nombreArchivoSeguro(nombreArchivo));
+        factura.setContenidoBase64(Base64.getEncoder().encodeToString(contenido));
+        factura = facturaExternaRepository.save(factura);
+
+        for (PagoComision pago : objetivo) {
+            pago.setFacturadoExterno(true);
+            pago.setIdFacturaExterna(factura.getId());
+            pagoRepository.save(pago);
+        }
+        return obtener(comision.getId());
+    }
+
+    @Transactional(readOnly = true)
+    public FacturaExterna obtenerFacturaExterna(Integer idFactura) {
+        return facturaExternaRepository
+                .findByIdAndIdVendedor(idFactura, TenantContext.idVendedorRequerido())
+                .orElseThrow(() -> new NegocioException("Factura SOL no encontrada"));
+    }
+
+    private String nombreArchivoSeguro(String nombre) {
+        String base = nombre == null ? "" : nombre.replace("\\", "/");
+        int slash = base.lastIndexOf('/');
+        if (slash >= 0) {
+            base = base.substring(slash + 1);
+        }
+        base = base.replaceAll("[^a-zA-Z0-9._-]", "_");
+        if (base.isBlank()) {
+            base = "factura-sol.pdf";
+        }
+        if (!base.toLowerCase(java.util.Locale.ROOT).endsWith(".pdf")) {
+            base = base + ".pdf";
+        }
+        return base.length() > 200 ? base.substring(0, 196) + ".pdf" : base;
     }
 
     @Transactional(readOnly = true)

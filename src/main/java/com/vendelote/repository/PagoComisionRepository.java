@@ -23,6 +23,9 @@ public interface PagoComisionRepository extends JpaRepository<PagoComision, Inte
     List<PagoComision> findByIdVendedorAndEstadoOrderByFechaPagoDesc(Integer idVendedor, EstadoPago estado);
 
 
+    /** ¿Hay otros pagos vinculados a la misma factura externa? */
+    boolean existsByIdFacturaExterna(Integer idFacturaExterna);
+
     /** Borrado en cascada: elimina las filas del vendedor indicado. */
     void deleteByIdVendedor(Integer idVendedor);
 }

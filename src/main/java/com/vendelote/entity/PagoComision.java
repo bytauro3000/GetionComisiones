@@ -95,6 +95,10 @@ public class PagoComision implements TenantEntity {
     @Column(name = "facturado_externo", nullable = false)
     private boolean facturadoExterno = false;
 
+    /** PDF de factura emitida en SUNAT SOL vinculado a este pago. */
+    @Column(name = "id_factura_externa")
+    private Integer idFacturaExterna;
+
     @CreationTimestamp
     @Column(name = "fecha_registro", nullable = false, updatable = false)
     private LocalDateTime fechaRegistro;

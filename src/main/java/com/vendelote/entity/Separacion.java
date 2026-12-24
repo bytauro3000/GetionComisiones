@@ -68,6 +68,10 @@ public class Separacion implements TenantEntity {
     @Column(name = "fecha_vence")
     private LocalDate fechaVence;
 
+    /** Cliente registrado (null en separaciones externas o antiguas). */
+    @Column(name = "id_cliente")
+    private Integer idCliente;
+
     @Column(name = "cliente_nombres", length = 150)
     private String clienteNombres;
 

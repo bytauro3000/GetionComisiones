@@ -17,6 +17,7 @@ import com.vendelote.dto.SeparacionDTO;
 import com.vendelote.dto.SeparacionEditarDTO;
 import com.vendelote.dto.SeparacionLoteCrearDTO;
 import com.vendelote.dto.SeparacionLoteDTO;
+import com.vendelote.entity.Cliente;
 import com.vendelote.entity.Empresa;
 import com.vendelote.entity.Lote;
 import com.vendelote.entity.SecuenciaSeparacion;
@@ -29,6 +30,7 @@ import com.vendelote.enums.EstadoUsuario;
 import com.vendelote.enums.EstadoVenta;
 import com.vendelote.enums.RolUsuario;
 import com.vendelote.exception.NegocioException;
+import com.vendelote.repository.ClienteRepository;
 import com.vendelote.repository.EmpresaRepository;
 import com.vendelote.repository.LoteRepository;
 import com.vendelote.repository.SecuenciaSeparacionRepository;
@@ -63,6 +65,8 @@ public class SeparacionService {
     private final EmpresaRepository empresaRepository;
     private final VentaLoteRepository ventaLoteRepository;
     private final UsuarioRepository usuarioRepository;
+    private final ClienteRepository clienteRepository;
+    private final ClienteService clienteService;
     private final NotificacionService notificacionService;
 
     @Transactional(readOnly = true)
@@ -168,9 +172,15 @@ public class SeparacionService {
         separacion.setNumero(siguienteNumero(idV));
         separacion.setFechaSeparacion(fechaSeparacion);
         separacion.setFechaVence(fechaVence);
-        separacion.setClienteNombres(ajena ? null : limpiar(dto.getClienteNombres()));
-        separacion.setClienteDocumento(ajena ? null : limpiar(dto.getClienteDocumento()));
-        separacion.setClienteTelefono(ajena ? null : limpiar(dto.getClienteTelefono()));
+        Cliente cliente = ajena ? null
+                : resolverCliente(dto.getIdCliente(), idV, separacion.getIdVendedorAsociado());
+        separacion.setIdCliente(cliente != null ? cliente.getId() : null);
+        separacion.setClienteNombres(ajena ? null : cliente != null
+                ? nombreCliente(cliente) : limpiar(dto.getClienteNombres()));
+        separacion.setClienteDocumento(ajena ? null : cliente != null
+                ? limpiar(cliente.getNumDocumento()) : limpiar(dto.getClienteDocumento()));
+        separacion.setClienteTelefono(ajena ? null : cliente != null
+                ? limpiar(cliente.getTelefono()) : limpiar(dto.getClienteTelefono()));
         separacion.setMonto(dto.getMonto() != null ? dto.getMonto() : BigDecimal.ZERO);
         separacion.setPlazoDias(ajena
                 ? null : plazoDias(fechaSeparacion, fechaVence, dto.getPlazoDias()));
@@ -271,6 +281,8 @@ public class SeparacionService {
         liberarLotesDe(separacion);
         separacion.setEstado(EstadoSeparacion.ANULADA);
         separacionRepository.save(separacion);
+        clienteService.archivarSiHuerfanoPorSeparacion(
+                separacion.getIdCliente(), separacion.getIdVendedor(), separacion.getId());
 
         String detalle = separacion.getLotes().stream()
                 .map(l -> "Mz." + l.getManzana() + " Lt." + l.getNumero())
@@ -317,17 +329,23 @@ public class SeparacionService {
 
         s.setFechaSeparacion(fechaSeparacion);
         s.setFechaVence(fechaVence);
-        s.setClienteNombres(ajena ? null : limpiar(dto.getClienteNombres()));
-        s.setClienteDocumento(ajena ? null : limpiar(dto.getClienteDocumento()));
-        s.setClienteTelefono(ajena ? null : limpiar(dto.getClienteTelefono()));
+        s.setAjena(ajena);
+        s.setIdVendedorAsociado(
+                ajena ? null : resolverVendedor(dto.getIdVendedorAsociado()));
+        Cliente cliente = ajena ? null
+                : resolverCliente(dto.getIdCliente(), s.getIdVendedor(), s.getIdVendedorAsociado());
+        s.setIdCliente(cliente != null ? cliente.getId() : null);
+        s.setClienteNombres(ajena ? null : cliente != null
+                ? nombreCliente(cliente) : limpiar(dto.getClienteNombres()));
+        s.setClienteDocumento(ajena ? null : cliente != null
+                ? limpiar(cliente.getNumDocumento()) : limpiar(dto.getClienteDocumento()));
+        s.setClienteTelefono(ajena ? null : cliente != null
+                ? limpiar(cliente.getTelefono()) : limpiar(dto.getClienteTelefono()));
         s.setMonto(dto.getMonto() != null ? dto.getMonto() : BigDecimal.ZERO);
         s.setPlazoDias(ajena
                 ? null : plazoDias(fechaSeparacion, fechaVence, dto.getPlazoDias()));
         s.setMoneda(moneda(dto.getMoneda()));
         s.setNota(limpiar(dto.getNota()));
-        s.setAjena(ajena);
-        s.setIdVendedorAsociado(
-                ajena ? null : resolverVendedor(dto.getIdVendedorAsociado()));
         actualizarCondicionesLotes(s, dto.getLotes());
         sincronizarLotes(s);
 
@@ -433,12 +451,17 @@ public class SeparacionService {
             return;
         }
         Separacion separacion = lineas.get(0).getSeparacion();
-        if (separacion.getLotes().size() <= 1) {
+        boolean quedaAnulada = separacion.getLotes().size() <= 1;
+        if (quedaAnulada) {
             separacion.setEstado(EstadoSeparacion.ANULADA);
         } else {
             separacion.getLotes().removeIf(l -> l.getIdLote().equals(idLote));
         }
         separacionRepository.save(separacion);
+        if (quedaAnulada) {
+            clienteService.archivarSiHuerfanoPorSeparacion(
+                    separacion.getIdCliente(), separacion.getIdVendedor(), separacion.getId());
+        }
     }
 
     // ── Conversión a venta ────────────────────────────────────────────────────
@@ -562,6 +585,35 @@ public class SeparacionService {
                 .orElse(0);
     }
 
+    private Cliente resolverCliente(Integer idCliente, Integer idVendedor, Integer idVendedorAsociado) {
+        if (idCliente == null) {
+            return null;
+        }
+        Cliente cliente = clienteRepository.findByIdAndIdVendedor(idCliente, idVendedor)
+                .orElseThrow(() -> new NegocioException("Cliente no encontrado"));
+        if (TenantContext.esAsociado()
+                && !TenantContext.idUsuarioActual().equals(cliente.getIdVendedorAsociado())) {
+            throw new NegocioException("Cliente no encontrado");
+        }
+        Integer idJefe = TenantContext.idVendedorRequerido();
+        if (idVendedorAsociado != null && !idVendedorAsociado.equals(idJefe)
+                && !idVendedorAsociado.equals(cliente.getIdVendedorAsociado())) {
+            throw new NegocioException("El cliente seleccionado no pertenece al vendedor asignado");
+        }
+        if (cliente.isArchivado()) {
+            cliente.setArchivado(false);
+            clienteRepository.save(cliente);
+        }
+        return cliente;
+    }
+
+    private String nombreCliente(Cliente cliente) {
+        return java.util.stream.Stream.of(cliente.getNombres(), cliente.getApellidos())
+                .filter(v -> v != null && !v.isBlank())
+                .map(String::trim)
+                .collect(java.util.stream.Collectors.joining(" "));
+    }
+
     private String limpiar(String valor) {
         return valor == null || valor.isBlank() ? null : valor.trim();
     }
@@ -573,7 +625,7 @@ public class SeparacionService {
                 l.getPrecio(), l.getInicial(), l.getNumCuotas())).toList();
         return new SeparacionDTO(
                 s.getId(), s.getNumero(), s.getFechaSeparacion(), s.getFechaVence(),
-                s.getClienteNombres(), s.getClienteDocumento(), s.getClienteTelefono(),
+                s.getIdCliente(), s.getClienteNombres(), s.getClienteDocumento(), s.getClienteTelefono(),
                 s.getMonto(), s.getPlazoDias(), s.getMoneda(), s.getNota(), s.isAjena(),
                 s.getIdVendedorAsociado(), nombreVendedor(s),
                 s.getEstado() != null ? s.getEstado().name() : null,

@@ -49,4 +49,7 @@ public interface SeparacionRepository extends JpaRepository<Separacion, Integer>
     List<Separacion> findPropiasPorVencer(@Param("idVendedor") Integer idVendedor,
                                           @Param("estado") EstadoSeparacion estado,
                                           @Param("fecha") LocalDate fecha);
+
+    boolean existsByIdVendedorAndIdClienteAndEstadoAndIdNot(
+            Integer idVendedor, Integer idCliente, EstadoSeparacion estado, Integer id);
 }

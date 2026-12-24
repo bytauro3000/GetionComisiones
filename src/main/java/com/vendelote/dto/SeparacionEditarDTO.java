@@ -19,6 +19,9 @@ public class SeparacionEditarDTO {
     /** Null en separaciones externas: la oficina libera el lote. */
     private LocalDate fechaVence;
 
+    /** Cliente registrado (recomendado para separaciones propias). */
+    private Integer idCliente;
+
     @Size(max = 150)
     private String clienteNombres;
 

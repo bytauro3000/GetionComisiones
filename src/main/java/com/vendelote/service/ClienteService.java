@@ -11,9 +11,11 @@ import com.vendelote.dto.ClienteDTO;
 import com.vendelote.dto.SeguimientoClienteDTO;
 import com.vendelote.entity.Cliente;
 import com.vendelote.enums.EstadoSeguimiento;
+import com.vendelote.enums.EstadoSeparacion;
 import com.vendelote.enums.TipoDocumento;
 import com.vendelote.exception.NegocioException;
 import com.vendelote.repository.ClienteRepository;
+import com.vendelote.repository.SeparacionRepository;
 import com.vendelote.repository.VentaClienteRepository;
 import com.vendelote.security.TenantContext;
 
@@ -29,6 +31,7 @@ public class ClienteService {
 
     private final ClienteRepository clienteRepository;
     private final VentaClienteRepository ventaClienteRepository;
+    private final SeparacionRepository separacionRepository;
     private final AsociadoService asociadoService;
 
     @Transactional(readOnly = true)
@@ -36,6 +39,7 @@ public class ClienteService {
         Integer idV = TenantContext.idVendedorRequerido();
         Integer idAsociado = TenantContext.esAsociado() ? TenantContext.idUsuarioActual() : null;
         List<Cliente> todos = clienteRepository.findByIdVendedorOrderByNombresAsc(idV).stream()
+                .filter(c -> !c.isArchivado())
                 .filter(c -> idAsociado == null
                         || idAsociado.equals(c.getIdVendedorAsociado()))
                 .toList();
@@ -58,15 +62,28 @@ public class ClienteService {
 
         validarDocumento(tipo, doc);
         Integer idAsociado = asociadoService.resolverAsociado(dto.getIdVendedorAsociado());
-        if (doc != null && clienteRepository.existsByIdVendedorAndIdVendedorAsociadoAndNumDocumento(
-                idV, idAsociado, doc)) {
-            throw new NegocioException("El cliente con documento " + doc + " ya está registrado");
+        if (doc != null) {
+            Optional<Cliente> existente = clienteRepository
+                    .buscarPorDocumentoPropietario(idV, idAsociado, doc);
+            if (existente.isPresent()) {
+                Cliente cliente = existente.get();
+                if (!cliente.isArchivado()) {
+                    throw new NegocioException("El cliente con documento " + doc + " ya está registrado");
+                }
+                // Cliente archivado: se reactiva y actualiza en lugar de duplicarlo.
+                cliente.setArchivado(false);
+                cliente.setTipoDocumento(tipo);
+                cliente.setCreadoEnSeparacion(Boolean.TRUE.equals(dto.getCreadoEnSeparacion()));
+                aplicar(cliente, dto, doc);
+                return clienteRepository.save(cliente);
+            }
         }
 
         Cliente cliente = new Cliente();
         cliente.setIdVendedor(idV);
         cliente.setIdVendedorAsociado(idAsociado);
         cliente.setTipoDocumento(tipo);
+        cliente.setCreadoEnSeparacion(Boolean.TRUE.equals(dto.getCreadoEnSeparacion()));
         aplicar(cliente, dto, doc);
         return clienteRepository.save(cliente);
     }
@@ -128,6 +145,33 @@ public class ClienteService {
         }
         // El jefe puede reutilizar clientes de cualquier asociado del equipo.
         return clienteRepository.findByIdVendedorAndNumDocumento(idV, numDocumento.trim());
+    }
+
+    /**
+     * Archiva (oculta del listado) un cliente creado desde una separación
+     * cuando esa separación venció/anuló y no tiene ventas ni otras
+     * separaciones vigentes. No borra el registro para conservar historial.
+     */
+    @Transactional
+    public void archivarSiHuerfanoPorSeparacion(
+            Integer idCliente, Integer idVendedor, Integer idSeparacion) {
+        if (idCliente == null) {
+            return;
+        }
+        Cliente cliente = clienteRepository.findByIdAndIdVendedor(idCliente, idVendedor)
+                .orElse(null);
+        if (cliente == null || !cliente.isCreadoEnSeparacion() || cliente.isArchivado()) {
+            return;
+        }
+        if (ventaClienteRepository.existsByVenta_IdVendedorAndIdCliente(idVendedor, idCliente)) {
+            return;
+        }
+        if (separacionRepository.existsByIdVendedorAndIdClienteAndEstadoAndIdNot(
+                idVendedor, idCliente, EstadoSeparacion.RESERVADA, idSeparacion)) {
+            return;
+        }
+        cliente.setArchivado(true);
+        clienteRepository.save(cliente);
     }
 
     /** Actualiza el seguimiento comercial (estado, nota, próximo contacto). */

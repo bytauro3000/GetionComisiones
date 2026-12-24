@@ -5,6 +5,7 @@ import java.math.RoundingMode;
 import java.time.LocalDate;
 import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -178,7 +179,20 @@ public class VentaService {
         // Separaciones que cubren estos lotes (opción 1: deben incluirse todos).
         List<Separacion> separaciones = separacionService.validarParaVenta(idV, idsLotes);
 
-        List<Cliente> clientes = idsClientes.stream().map(clienteService::buscar).toList();
+        // La venta hereda automáticamente el cliente registrado en la separación.
+        LinkedHashSet<Integer> idsClientesFinal = new LinkedHashSet<>(idsClientes);
+        for (Separacion s : separaciones) {
+            if (s.getIdCliente() != null) {
+                idsClientesFinal.add(s.getIdCliente());
+            } else if (s.getClienteDocumento() != null && !s.getClienteDocumento().isBlank()) {
+                clienteService.buscarPorDocumento(s.getClienteDocumento())
+                        .ifPresent(c -> idsClientesFinal.add(c.getId()));
+            }
+        }
+        if (idsClientesFinal.isEmpty()) {
+            throw new NegocioException("Debe indicar al menos un cliente");
+        }
+        List<Cliente> clientes = idsClientesFinal.stream().map(clienteService::buscar).toList();
 
         if (dto.getFechaVenta().isAfter(LocalDate.now())) {
             throw new NegocioException("La fecha de venta no puede ser futura");

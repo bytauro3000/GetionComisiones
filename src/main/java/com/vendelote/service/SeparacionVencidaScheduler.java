@@ -38,6 +38,7 @@ public class SeparacionVencidaScheduler {
     private final SeparacionRepository separacionRepository;
     private final LoteRepository loteRepository;
     private final NotificacionService notificacionService;
+    private final ClienteService clienteService;
     private final RealtimeWebSocketHandler realtimeHandler;
 
     @Scheduled(
@@ -91,6 +92,8 @@ public class SeparacionVencidaScheduler {
 
             separacion.setEstado(EstadoSeparacion.VENCIDA);
             separacionRepository.save(separacion);
+            clienteService.archivarSiHuerfanoPorSeparacion(
+                    separacion.getIdCliente(), separacion.getIdVendedor(), separacion.getId());
         }
 
         log.info("Separaciones vencidas procesadas: {} (lotes liberados: {})",

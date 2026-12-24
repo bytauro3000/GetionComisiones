@@ -40,6 +40,9 @@ public class ClienteDTO {
     /** true = prospecto (no obliga a completar todos los datos). */
     private Boolean prospecto;
 
+    /** true si se crea desde el formulario de separación. */
+    private Boolean creadoEnSeparacion;
+
     /** NUEVO | CONTACTADO | INTERESADO | NO_INTERESADO | GANADO */
     @Size(max = 20)
     private String estadoSeguimiento;

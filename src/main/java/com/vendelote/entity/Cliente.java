@@ -81,6 +81,14 @@ public class Cliente implements TenantEntity {
     @Column(name = "prospecto", nullable = false)
     private boolean prospecto = false;
 
+    /** true = se creó automáticamente al registrar una separación. */
+    @Column(name = "creado_en_separacion", nullable = false)
+    private boolean creadoEnSeparacion = false;
+
+    /** Oculto de la lista de clientes cuando su separación venció sin operaciones. */
+    @Column(name = "archivado", nullable = false)
+    private boolean archivado = false;
+
     @Enumerated(EnumType.STRING)
     @Column(name = "estado_seguimiento", nullable = false, length = 20)
     private EstadoSeguimiento estadoSeguimiento = EstadoSeguimiento.NUEVO;

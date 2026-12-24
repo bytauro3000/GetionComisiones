@@ -11,6 +11,7 @@ public record SeparacionDTO(
         String numero,
         LocalDate fechaSeparacion,
         LocalDate fechaVence,
+        Integer idCliente,
         String clienteNombres,
         String clienteDocumento,
         String clienteTelefono,

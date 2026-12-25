@@ -47,6 +47,10 @@ public class ComisionRepartoService {
                            BigDecimal inicialTotal, BigDecimal cuotaBase) {
         Integer idV = comision.getIdVendedor();
         repartoRepository.deleteByIdComisionAndIdVendedor(comision.getId(), idV);
+        // Forzar el DELETE antes de insertar el nuevo reparto: si un socio se
+        // repite en el reemplazo, Hibernate haría el INSERT antes del DELETE
+        // y chocaría con uk_reparto_comision_socio.
+        repartoRepository.flush();
 
         if (socios == null || socios.isEmpty()) {
             return;

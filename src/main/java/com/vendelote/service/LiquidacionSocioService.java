@@ -41,8 +41,8 @@ import lombok.RequiredArgsConstructor;
 
 /**
  * Liquidaciones a socios: calcula la parte bruta del socio sobre las comisiones
- * COBRADAS y le descuenta su proporción de IGV y la mitad de la detracción
- * (el otro 50% de la detracción lo asume la empresa).
+ * COBRADAS y le descuenta su proporción de IGV y la detracción de su parte
+ * (10%); la empresa asume la detracción de su propia parte.
  */
 @Service
 @RequiredArgsConstructor
@@ -175,7 +175,6 @@ public class LiquidacionSocioService {
         }
 
         BigDecimal igv = BigDecimal.ZERO;
-        BigDecimal detraccionCompleta = BigDecimal.ZERO;
         for (Comprobante comp : comprobanteRepository.findByIdVendedorOrderByFechaEmisionDesc(idV)) {
             if (comp.getEstado() == EstadoComprobante.ANULADO) {
                 continue;
@@ -216,24 +215,21 @@ public class LiquidacionSocioService {
             if (comp.getIgv() != null) {
                 igv = igv.add(comp.getIgv().multiply(ratio).setScale(2, RoundingMode.HALF_UP));
             }
-            if (comp.getMontoDetraccion() != null) {
-                detraccionCompleta = detraccionCompleta.add(
-                        comp.getMontoDetraccion().multiply(ratio).setScale(2, RoundingMode.HALF_UP));
-            }
         }
 
-        // Al socio solo se le descuenta la mitad de la detracción (5%);
-        // la empresa asume el otro 5%.
-        BigDecimal detraccion = detraccionCompleta
-                .multiply(new BigDecimal("0.50"))
-                .setScale(2, RoundingMode.HALF_UP);
-
-        BigDecimal neto = bruto.subtract(igv).subtract(detraccion);
         BigDecimal liquidado = liquidacionRepository
                 .findByIdVendedorAndIdSocioOrderByFechaRegistroDesc(idV, idSocio).stream()
                 .map(LiquidacionSocio::getMontoBruto)
                 .reduce(BigDecimal.ZERO, BigDecimal::add);
         BigDecimal pendiente = bruto.subtract(liquidado);
+
+        // Cada parte asume la detracción de su mitad: al socio se le descuenta
+        // el 10% de su liquidación pendiente y la empresa asume el 10% de la suya.
+        BigDecimal baseDetraccion = pendiente.signum() > 0 ? pendiente : BigDecimal.ZERO;
+        BigDecimal detraccion = baseDetraccion
+                .multiply(new BigDecimal("0.10"))
+                .setScale(2, RoundingMode.HALF_UP);
+        BigDecimal neto = bruto.subtract(igv).subtract(detraccion);
 
         return new LiquidacionResumenDTO(socio.getId(), nombre(socio),
                 escalar(bruto), escalar(igv), escalar(detraccion), escalar(neto),

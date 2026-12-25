@@ -68,10 +68,9 @@ public class ReporteVentasService {
         Integer idAsociadoSesion = TenantContext.esAsociado()
                 ? TenantContext.idUsuarioActual() : null;
 
-        LocalDate hoy = LocalDate.now();
-        LocalDate desdeFinal = desde != null ? desde : hoy.withDayOfMonth(1);
-        LocalDate hastaFinal = hasta != null ? hasta : hoy;
-        if (desdeFinal.isAfter(hastaFinal)) {
+        LocalDate desdeFinal = desde;
+        LocalDate hastaFinal = hasta;
+        if (desdeFinal != null && hastaFinal != null && desdeFinal.isAfter(hastaFinal)) {
             throw new NegocioException("La fecha inicial no puede ser mayor que la fecha final");
         }
 
@@ -84,8 +83,8 @@ public class ReporteVentasService {
                 .findByIdVendedorOrderByFechaVentaDesc(idV)
                 .stream()
                 .filter(v -> v.getFechaVenta() != null)
-                .filter(v -> !v.getFechaVenta().isBefore(desdeFinal)
-                        && !v.getFechaVenta().isAfter(hastaFinal))
+                .filter(v -> desdeFinal == null || !v.getFechaVenta().isBefore(desdeFinal))
+                .filter(v -> hastaFinal == null || !v.getFechaVenta().isAfter(hastaFinal))
                 .filter(v -> incluirAnuladas
                         || (v.getEstado() != EstadoVenta.ANULADA
                             && v.getEstado() != EstadoVenta.RECHAZADA))

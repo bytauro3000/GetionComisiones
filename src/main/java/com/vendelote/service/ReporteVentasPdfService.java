@@ -68,8 +68,7 @@ public class ReporteVentasPdfService {
                     "Vendedor: " + texto(reporte.getVendedor())
                     + "   |   Socio: " + (reporte.getSocioFiltro() == null
                             ? "Todos" : reporte.getSocioFiltro())
-                    + "   |   Periodo: " + fecha(reporte.getDesde())
-                    + " al " + fecha(reporte.getHasta())
+                    + "   |   Periodo: " + periodo(reporte)
                     + "   |   Emitido: " + fechaHora(reporte),
                     tiny));
 
@@ -225,6 +224,18 @@ public class ReporteVentasPdfService {
 
     private static String fecha(java.time.LocalDate value) {
         return value == null ? "" : value.format(FECHA);
+    }
+
+    private static String periodo(ReporteVentasDTO r) {
+        if (r.getDesde() == null && r.getHasta() == null) {
+            return "Todas las fechas";
+        }
+        if (r.getDesde() != null && r.getHasta() != null) {
+            return fecha(r.getDesde()) + " al " + fecha(r.getHasta());
+        }
+        return r.getDesde() != null
+                ? "Desde " + fecha(r.getDesde())
+                : "Hasta " + fecha(r.getHasta());
     }
 
     private static String fechaHora(ReporteVentasDTO r) {

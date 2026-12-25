@@ -41,7 +41,8 @@ import lombok.RequiredArgsConstructor;
 
 /**
  * Liquidaciones a socios: calcula la parte bruta del socio sobre las comisiones
- * COBRADAS y le descuenta su proporción de IGV y detracción de las facturas.
+ * COBRADAS y le descuenta su proporción de IGV y la mitad de la detracción
+ * (el otro 50% de la detracción lo asume la empresa).
  */
 @Service
 @RequiredArgsConstructor
@@ -174,7 +175,7 @@ public class LiquidacionSocioService {
         }
 
         BigDecimal igv = BigDecimal.ZERO;
-        BigDecimal detraccion = BigDecimal.ZERO;
+        BigDecimal detraccionCompleta = BigDecimal.ZERO;
         for (Comprobante comp : comprobanteRepository.findByIdVendedorOrderByFechaEmisionDesc(idV)) {
             if (comp.getEstado() == EstadoComprobante.ANULADO) {
                 continue;
@@ -216,10 +217,16 @@ public class LiquidacionSocioService {
                 igv = igv.add(comp.getIgv().multiply(ratio).setScale(2, RoundingMode.HALF_UP));
             }
             if (comp.getMontoDetraccion() != null) {
-                detraccion = detraccion.add(
+                detraccionCompleta = detraccionCompleta.add(
                         comp.getMontoDetraccion().multiply(ratio).setScale(2, RoundingMode.HALF_UP));
             }
         }
+
+        // Al socio solo se le descuenta la mitad de la detracción (5%);
+        // la empresa asume el otro 5%.
+        BigDecimal detraccion = detraccionCompleta
+                .multiply(new BigDecimal("0.50"))
+                .setScale(2, RoundingMode.HALF_UP);
 
         BigDecimal neto = bruto.subtract(igv).subtract(detraccion);
         BigDecimal liquidado = liquidacionRepository

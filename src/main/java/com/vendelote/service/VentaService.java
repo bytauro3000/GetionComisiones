@@ -24,6 +24,7 @@ import com.vendelote.dto.PagoComisionDTO;
 import com.vendelote.dto.VentaCrearDTO;
 import com.vendelote.dto.VentaDetalleDTO;
 import com.vendelote.dto.VentaListadoDTO;
+import com.vendelote.dto.VentaVendedoresDTO;
 import com.vendelote.entity.Cliente;
 import com.vendelote.entity.Comision;
 import com.vendelote.entity.ComisionReparto;
@@ -190,6 +191,105 @@ public class VentaService {
     @Transactional(readOnly = true)
     public VentaDetalleDTO obtener(Integer id) {
         return detalle(id);
+    }
+
+    /** Vendedores actuales de una venta (para el modal de edición). */
+    @Transactional(readOnly = true)
+    public VentaVendedoresDTO obtenerVendedores(Integer id) {
+        Venta venta = buscar(id);
+        Comision comision = comisionRepository
+                .findByIdVentaAndIdVendedor(id, venta.getIdVendedor()).orElse(null);
+        List<ComisionRepartoSocioDTO> socios = comision == null
+                ? List.of()
+                : comisionRepartoRepository
+                        .findByIdComisionAndIdVendedor(comision.getId(), venta.getIdVendedor())
+                        .stream().map(this::aRepartoSocioDTO).toList();
+        VentaVendedoresDTO dto = new VentaVendedoresDTO();
+        dto.setIdVenta(venta.getId());
+        dto.setIdVendedorAsociado(venta.getIdVendedorAsociado());
+        dto.setParticipaJefe(venta.isParticipaJefe());
+        dto.setSocios(socios);
+        return dto;
+    }
+
+    /**
+     * Cambia los vendedores/reparto de una venta activa sin tocar lotes,
+     * clientes, pagos programados ni el monto de la comisión.
+     */
+    @Transactional
+    public VentaVendedoresDTO actualizarVendedores(Integer id, VentaVendedoresDTO dto) {
+        if (!TenantContext.esVendedorJefe()) {
+            throw new NegocioException("Solo el vendedor jefe puede editar los vendedores de una venta");
+        }
+        Venta venta = buscar(id);
+        if (venta.getEstado() != EstadoVenta.ACTIVA) {
+            throw new NegocioException("Solo se pueden cambiar vendedores de ventas activas");
+        }
+
+        boolean participaJefe = dto.getParticipaJefe() == null || dto.getParticipaJefe();
+        Integer idAsociado = participaJefe
+                ? asociadoService.resolverAsociado(dto.getIdVendedorAsociado()) : null;
+        List<ComisionRepartoSocioDTO> repartosFinal = normalizarRepartos(dto.getSocios());
+        if (!participaJefe) {
+            validarRepartoJefeExcluido(repartosFinal);
+            idAsociado = repartosFinal.get(0).getIdSocio();
+        } else if (repartosFinal.isEmpty() && idAsociado != null) {
+            ComisionRepartoSocioDTO auto = new ComisionRepartoSocioDTO();
+            auto.setIdSocio(idAsociado);
+            auto.setParticipaInicial(true);
+            auto.setPorcentajeInicial(new BigDecimal("0.50"));
+            auto.setParticipaCuotas(true);
+            auto.setPorcentajeCuotas(new BigDecimal("0.50"));
+            repartosFinal = List.of(auto);
+        } else if (idAsociado == null && !repartosFinal.isEmpty()) {
+            idAsociado = repartosFinal.get(0).getIdSocio();
+        }
+
+        Comision comision = comisionRepository
+                .findByIdVentaAndIdVendedor(id, venta.getIdVendedor()).orElse(null);
+        if (comision != null) {
+            if (comision.getEstado() == EstadoComision.ANULADA) {
+                throw new NegocioException("La venta está anulada");
+            }
+            boolean tienePagosCobrados = pagoRepository
+                    .findByIdComisionAndIdVendedorOrderByFechaProgramadaAscNumeroCuotaAsc(
+                            comision.getId(), venta.getIdVendedor())
+                    .stream().anyMatch(p -> p.getEstado() == EstadoPago.PAGADO);
+            if (tienePagosCobrados) {
+                throw new NegocioException(
+                        "No se pueden cambiar vendedores: la comisión ya tiene pagos cobrados");
+            }
+        }
+
+        venta.setIdVendedorAsociado(idAsociado);
+        venta.setParticipaJefe(participaJefe);
+        ventaRepository.save(venta);
+
+        if (comision != null) {
+            comision.setIdVendedorAsociado(idAsociado);
+            comision.setParticipaJefe(participaJefe);
+            comisionRepository.save(comision);
+
+            BigDecimal inicialTotal = venta.getModalidad() == ModalidadVenta.CONTADO
+                    ? comision.getMontoTotal() : comision.getMontoAnticipo();
+            BigDecimal cuotaBase = comision.getCantidadCuotas() != null
+                    && comision.getCantidadCuotas() > 0 ? comision.getMontoCuota() : null;
+            repartoService.reemplazar(comision, repartosFinal, inicialTotal, cuotaBase);
+        }
+
+        return obtenerVendedores(id);
+    }
+
+    private ComisionRepartoSocioDTO aRepartoSocioDTO(ComisionReparto r) {
+        ComisionRepartoSocioDTO dto = new ComisionRepartoSocioDTO();
+        dto.setIdSocio(r.getIdSocio());
+        dto.setParticipaInicial(r.isParticipaInicial());
+        dto.setPorcentajeInicial(r.getPorcentajeInicial());
+        dto.setMontoInicial(r.getMontoInicial());
+        dto.setParticipaCuotas(r.isParticipaCuotas());
+        dto.setPorcentajeCuotas(r.getPorcentajeCuotas());
+        dto.setMontoCuotaSocio(r.getMontoCuotaSocio());
+        return dto;
     }
 
     /**

@@ -29,6 +29,9 @@ public class VentaCrearDTO {
     /** Asociado que se atribuye la venta (opcional; null = venta del jefe). */
     private Integer idVendedorAsociado;
 
+    /** false = caso excepcional: jefe fuera; el reparto es 100% entre 2 asociados. */
+    private Boolean participaJefe;
+
     @NotNull(message = "La fecha de venta es obligatoria")
     private LocalDate fechaVenta;
 

@@ -3,6 +3,7 @@ package com.vendelote.service;
 import java.math.BigDecimal;
 import java.text.Normalizer;
 import java.time.LocalDate;
+import java.util.ArrayList;
 import java.util.Collection;
 import java.util.Comparator;
 import java.util.HashMap;
@@ -10,6 +11,7 @@ import java.util.HashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Set;
 import java.util.regex.Pattern;
 import java.util.stream.Collectors;
@@ -22,19 +24,26 @@ import com.vendelote.dto.LoteEstadoDTO;
 import com.vendelote.dto.LoteSeparacionDTO;
 import com.vendelote.dto.SeparacionCrearDTO;
 import com.vendelote.dto.SeparacionLoteCrearDTO;
+import com.vendelote.entity.Comision;
+import com.vendelote.entity.ComisionReparto;
 import com.vendelote.entity.Empresa;
 import com.vendelote.entity.Lote;
 import com.vendelote.entity.Proyecto;
 import com.vendelote.entity.Usuario;
+import com.vendelote.entity.Venta;
+import com.vendelote.entity.VentaLote;
 import com.vendelote.enums.EstadoLote;
 import com.vendelote.enums.EstadoSeparacion;
 import com.vendelote.enums.EstadoVenta;
 import com.vendelote.exception.NegocioException;
+import com.vendelote.repository.ComisionRepartoRepository;
+import com.vendelote.repository.ComisionRepository;
 import com.vendelote.repository.LoteRepository;
 import com.vendelote.repository.LoteVendedorProjection;
 import com.vendelote.repository.SeparacionLoteRepository;
 import com.vendelote.repository.UsuarioRepository;
 import com.vendelote.repository.VentaLoteRepository;
+import com.vendelote.repository.VentaRepository;
 import com.vendelote.security.TenantContext;
 
 import lombok.RequiredArgsConstructor;
@@ -51,6 +60,9 @@ public class LoteService {
 
     private final LoteRepository loteRepository;
     private final VentaLoteRepository ventaLoteRepository;
+    private final VentaRepository ventaRepository;
+    private final ComisionRepository comisionRepository;
+    private final ComisionRepartoRepository comisionRepartoRepository;
     private final EmpresaService empresaService;
     private final ProyectoService proyectoService;
     private final SeparacionService separacionService;
@@ -63,16 +75,23 @@ public class LoteService {
         Integer idV = TenantContext.idVendedorRequerido();
         List<Lote> todos = loteRepository.findByIdVendedorOrderByFechaRegistroDesc(idV);
         Set<Integer> conVenta = lotesConVentaActiva(idV);
-        Map<Integer, Integer> vendedorPorLote = vendedoresPorLote(idV);
-        Map<Integer, String> nombres = nombresVendedores(vendedorPorLote.values());
+        Map<Integer, List<Integer>> vendedoresPorLote = vendedoresPorLote(idV);
+        Set<Integer> idsVendedores = new HashSet<>();
+        vendedoresPorLote.values().forEach(idsVendedores::addAll);
+        Map<Integer, String> nombres = nombresVendedores(idsVendedores);
 
         return todos.stream()
                 .peek(l -> {
                     l.setVentaActiva(conVenta.contains(l.getId()));
-                    Integer idAsoc = vendedorPorLote.get(l.getId());
-                    if (idAsoc != null) {
-                        l.setIdVendedorAsociadoActual(idAsoc);
-                        l.setVendedorAsociadoNombre(nombres.get(idAsoc));
+                    List<Integer> ids = vendedoresPorLote.get(l.getId());
+                    if (ids != null && !ids.isEmpty()) {
+                        l.setIdVendedorAsociadoActual(ids.get(0));
+                        String nombresLote = ids.stream()
+                                .map(nombres::get)
+                                .filter(Objects::nonNull)
+                                .distinct()
+                                .collect(Collectors.joining(", "));
+                        l.setVendedorAsociadoNombre(nombresLote.isBlank() ? null : nombresLote);
                     }
                 })
                 .filter(l -> idEmpresa == null || l.getIdEmpresa().equals(idEmpresa))
@@ -280,26 +299,54 @@ public class LoteService {
     }
 
     /**
-     * Mapa idLote -> id del vendedor asociado (separación vigente o venta
-     * activa). Se consulta solo la proyección necesaria para no cargar todas
-     * las ventas/separaciones con sus colecciones.
+     * Mapa idLote -> ids de vendedores asociados (separación vigente o venta
+     * activa, incluyendo ambos asociados en el caso excepcional sin jefe).
      */
-    private Map<Integer, Integer> vendedoresPorLote(Integer idVendedor) {
-        Map<Integer, Integer> mapa = new HashMap<>();
+    private Map<Integer, List<Integer>> vendedoresPorLote(Integer idVendedor) {
+        Map<Integer, List<Integer>> mapa = new HashMap<>();
 
         for (LoteVendedorProjection p : separacionLoteRepository
                 .findVendedoresPorLote(idVendedor, EstadoSeparacion.RESERVADA)) {
             Integer idAsoc = p.getIdVendedorAsociado();
             if (idAsoc != null && !idAsoc.equals(idVendedor)) {
-                mapa.put(p.getIdLote(), idAsoc);
+                mapa.computeIfAbsent(p.getIdLote(), k -> new ArrayList<>()).add(idAsoc);
             }
         }
 
-        for (LoteVendedorProjection p : ventaLoteRepository
-                .findVendedoresPorLote(idVendedor, EstadoVenta.ACTIVA)) {
-            Integer idAsoc = p.getIdVendedorAsociado();
-            if (idAsoc != null && !idAsoc.equals(idVendedor)) {
-                mapa.put(p.getIdLote(), idAsoc);
+        List<Venta> ventasActivas = ventaRepository
+                .findByIdVendedorOrderByFechaVentaDesc(idVendedor).stream()
+                .filter(v -> v.getEstado() == EstadoVenta.ACTIVA)
+                .toList();
+        if (!ventasActivas.isEmpty()) {
+            Map<Integer, Comision> comisionPorVenta = comisionRepository
+                    .findByIdVendedorOrderByIdDesc(idVendedor).stream()
+                    .collect(Collectors.toMap(Comision::getIdVenta, c -> c, (a, b) -> a));
+            Map<Integer, List<ComisionReparto>> repartosPorComision = comisionRepartoRepository
+                    .findByIdVendedor(idVendedor).stream()
+                    .collect(Collectors.groupingBy(ComisionReparto::getIdComision));
+
+            for (Venta venta : ventasActivas) {
+                List<Integer> ids = new ArrayList<>();
+                Comision comision = comisionPorVenta.get(venta.getId());
+                if (comision != null) {
+                    for (ComisionReparto r : repartosPorComision.getOrDefault(
+                            comision.getId(), List.of())) {
+                        Integer idSocio = r.getIdSocio();
+                        if (idSocio != null && !idSocio.equals(idVendedor) && !ids.contains(idSocio)) {
+                            ids.add(idSocio);
+                        }
+                    }
+                }
+                if (ids.isEmpty() && venta.getIdVendedorAsociado() != null
+                        && !venta.getIdVendedorAsociado().equals(idVendedor)) {
+                    ids.add(venta.getIdVendedorAsociado());
+                }
+                if (ids.isEmpty()) {
+                    continue;
+                }
+                for (VentaLote vl : venta.getLotes()) {
+                    mapa.put(vl.getIdLote(), new ArrayList<>(ids));
+                }
             }
         }
 

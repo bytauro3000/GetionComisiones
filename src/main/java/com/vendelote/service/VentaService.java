@@ -5,10 +5,13 @@ import java.math.RoundingMode;
 import java.time.LocalDate;
 import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.HashSet;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Set;
 import java.util.function.Function;
 import java.util.stream.Collectors;
 
@@ -23,6 +26,7 @@ import com.vendelote.dto.VentaDetalleDTO;
 import com.vendelote.dto.VentaListadoDTO;
 import com.vendelote.entity.Cliente;
 import com.vendelote.entity.Comision;
+import com.vendelote.entity.ComisionReparto;
 import com.vendelote.entity.Empresa;
 import com.vendelote.entity.Lote;
 import com.vendelote.entity.ParametroComision;
@@ -98,9 +102,35 @@ public class VentaService {
         Integer idV = TenantContext.idVendedorRequerido();
         Integer idAsociadoActual = TenantContext.esAsociado()
                 ? TenantContext.idUsuarioActual() : null;
-        List<Venta> ventas = ventaRepository.findByIdVendedorOrderByFechaVentaDesc(idV).stream()
+
+        List<Comision> comisiones = comisionRepository.findByIdVendedorOrderByIdDesc(idV);
+        Map<Integer, Comision> comisionesPorVenta = comisiones.stream()
+                .collect(Collectors.toMap(Comision::getIdVenta, c -> c, (a, b) -> a));
+        Map<Integer, List<ComisionReparto>> repartosPorComision = comisionRepartoRepository
+                .findByIdVendedor(idV).stream()
+                .collect(Collectors.groupingBy(ComisionReparto::getIdComision));
+
+        List<Venta> todas = ventaRepository.findByIdVendedorOrderByFechaVentaDesc(idV);
+        Map<Integer, List<Integer>> participantesPorVenta = new HashMap<>();
+        for (Venta v : todas) {
+            List<Integer> ids = new ArrayList<>();
+            Comision c = comisionesPorVenta.get(v.getId());
+            if (c != null) {
+                for (ComisionReparto r : repartosPorComision.getOrDefault(c.getId(), List.of())) {
+                    if (r.getIdSocio() != null && !ids.contains(r.getIdSocio())) {
+                        ids.add(r.getIdSocio());
+                    }
+                }
+            }
+            if (ids.isEmpty() && v.getIdVendedorAsociado() != null) {
+                ids.add(v.getIdVendedorAsociado());
+            }
+            participantesPorVenta.put(v.getId(), ids);
+        }
+
+        List<Venta> ventas = todas.stream()
                 .filter(v -> idAsociadoActual == null
-                        || idAsociadoActual.equals(v.getIdVendedorAsociado()))
+                        || participantesPorVenta.get(v.getId()).contains(idAsociadoActual))
                 .toList();
         if (ventas.isEmpty()) {
             return List.of();
@@ -110,15 +140,16 @@ public class VentaService {
                 .map(VentaLote::getIdLote).distinct().toList();
         List<Integer> idsClientes = ventas.stream().flatMap(v -> v.getClientes().stream())
                 .map(VentaCliente::getIdCliente).distinct().toList();
+        Set<Integer> idsVendedores = new HashSet<>();
+        for (Venta v : ventas) {
+            idsVendedores.addAll(participantesPorVenta.get(v.getId()));
+        }
 
         Map<Integer, Lote> lotes = porId(loteRepository.findAllById(idsLotes), Lote::getId);
         Map<Integer, Cliente> clientes = porId(clienteRepository.findAllById(idsClientes), Cliente::getId);
         Map<Integer, Empresa> empresas = porId(empresaRepository.findAllById(ids(ventas, Venta::getIdEmpresa)), Empresa::getId);
-        Map<Integer, Comision> comisionesPorVenta = comisionRepository.findByIdVendedorOrderByIdDesc(idV).stream()
-                .collect(Collectors.toMap(Comision::getIdVenta, c -> c, (a, b) -> a));
-        Map<Integer, String> nombresAsociados = usuarioRepository.findAllById(
-                        ventas.stream().map(Venta::getIdVendedorAsociado)
-                                .filter(Objects::nonNull).distinct().toList())
+        Map<Integer, Comision> comisionesPorVentaFiltradas = comisionesPorVenta;
+        Map<Integer, String> nombresAsociados = usuarioRepository.findAllById(idsVendedores)
                 .stream().collect(Collectors.toMap(Usuario::getId,
                         u -> (u.getNombres() + " " + (u.getApellidos() == null ? "" : u.getApellidos())).trim()));
 
@@ -130,7 +161,12 @@ public class VentaService {
                     .map(vc -> clientes.get(vc.getIdCliente()))
                     .filter(Objects::nonNull).toList();
             Empresa empresa = empresas.get(v.getIdEmpresa());
-            Comision comision = comisionesPorVenta.get(v.getId());
+            Comision comision = comisionesPorVentaFiltradas.get(v.getId());
+            List<Integer> idsParticipantes = participantesPorVenta.get(v.getId());
+            String vendedorAsociado = idsParticipantes.stream()
+                    .map(nombresAsociados::get)
+                    .filter(Objects::nonNull)
+                    .collect(Collectors.joining(", "));
             String programas = lotesVenta.stream()
                     .map(Lote::getProyecto)
                     .filter(Objects::nonNull)
@@ -141,7 +177,9 @@ public class VentaService {
                     v.getPrecioVenta(), v.getMontoInicial(),
                     etiquetaLotes(lotesVenta), programas, nombresClientes(clientesVenta),
                     v.getIdEmpresa(), empresa != null ? empresa.getRazonSocial() : "",
-                    v.getIdVendedorAsociado(), nombresAsociados.get(v.getIdVendedorAsociado()),
+                    v.getIdVendedorAsociado(), idsParticipantes,
+                    vendedorAsociado.isBlank() ? null : vendedorAsociado,
+                    v.isParticipaJefe(),
                     comision != null ? comision.getMontoTotal() : null,
                     comision != null ? comision.getMontoPagado() : null,
                     comision != null ? comision.getEstado().name() : null,
@@ -216,11 +254,24 @@ public class VentaService {
         }
 
         ParametroComision parametro = parametroService.resolver(lotes.get(0).getIdEmpresa());
+        boolean participaJefe = dto.getParticipaJefe() == null || dto.getParticipaJefe();
+        Integer idAsociado = asociadoService.resolverAsociado(dto.getIdVendedorAsociado());
+        List<ComisionRepartoSocioDTO> repartosFinal = normalizarRepartos(dto.getSocios());
+        if (!participaJefe) {
+            if (TenantContext.esAsociado()) {
+                throw new NegocioException(
+                        "Solo el vendedor jefe puede registrar una venta sin su participación");
+            }
+            validarRepartoJefeExcluido(repartosFinal);
+            idAsociado = repartosFinal.get(0).getIdSocio();
+        } else if (idAsociado == null && !repartosFinal.isEmpty()) {
+            idAsociado = repartosFinal.get(0).getIdSocio();
+        }
 
         Venta venta = new Venta();
         venta.setIdVendedor(idV);
-        venta.setIdVendedorAsociado(
-                asociadoService.resolverAsociado(dto.getIdVendedorAsociado()));
+        venta.setIdVendedorAsociado(idAsociado);
+        venta.setParticipaJefe(participaJefe);
         venta.setIdEmpresa(lotes.get(0).getIdEmpresa());
         venta.setFechaVenta(dto.getFechaVenta());
         venta.setPrecioVenta(dto.getPrecioVenta());
@@ -262,7 +313,7 @@ public class VentaService {
         }
 
         generarComisionConPagos(guardada, parametro, lotes.get(0).getId(),
-                dto.getMontoCuota(), dto.getPorcentajeAnticipo(), dto.getSocios());
+                dto.getMontoCuota(), dto.getPorcentajeAnticipo(), repartosFinal);
 
         for (Lote lote : lotes) {
             lote.setEstado(EstadoLote.VENDIDO);
@@ -493,10 +544,86 @@ public class VentaService {
         Venta venta = ventaRepository.findByIdAndIdVendedor(id, TenantContext.idVendedorRequerido())
                 .orElseThrow(() -> new NegocioException("Venta no encontrada"));
         if (TenantContext.esAsociado()
-                && !TenantContext.idUsuarioActual().equals(venta.getIdVendedorAsociado())) {
+                && !esParticipanteDeVenta(venta, TenantContext.idUsuarioActual())) {
             throw new NegocioException("Venta no encontrada");
         }
         return venta;
+    }
+
+    private boolean esParticipanteDeVenta(Venta venta, Integer idUsuario) {
+        if (idUsuario == null) {
+            return false;
+        }
+        if (idUsuario.equals(venta.getIdVendedorAsociado())) {
+            return true;
+        }
+        Comision comision = comisionRepository
+                .findByIdVentaAndIdVendedor(venta.getId(), venta.getIdVendedor()).orElse(null);
+        if (comision == null) {
+            return false;
+        }
+        return comisionRepartoRepository
+                .findByIdComisionAndIdVendedor(comision.getId(), venta.getIdVendedor())
+                .stream().anyMatch(r -> idUsuario.equals(r.getIdSocio()));
+    }
+
+    private List<ComisionRepartoSocioDTO> normalizarRepartos(
+            List<ComisionRepartoSocioDTO> socios) {
+        if (socios == null) {
+            return List.of();
+        }
+        List<ComisionRepartoSocioDTO> resultado = new ArrayList<>();
+        for (ComisionRepartoSocioDTO s : socios) {
+            if (s == null || s.getIdSocio() == null) {
+                throw new NegocioException("Seleccione el vendedor en cada reparto");
+            }
+            Integer idSocio = asociadoService.resolverAsociado(s.getIdSocio());
+            ComisionRepartoSocioDTO n = new ComisionRepartoSocioDTO();
+            n.setIdSocio(idSocio);
+            n.setParticipaInicial(s.isParticipaInicial());
+            n.setPorcentajeInicial(s.getPorcentajeInicial());
+            n.setMontoInicial(s.getMontoInicial());
+            n.setParticipaCuotas(s.isParticipaCuotas());
+            n.setPorcentajeCuotas(s.getPorcentajeCuotas());
+            n.setMontoCuotaSocio(s.getMontoCuotaSocio());
+            resultado.add(n);
+        }
+        return resultado;
+    }
+
+    private void validarRepartoJefeExcluido(List<ComisionRepartoSocioDTO> repartos) {
+        if (repartos.size() != 2) {
+            throw new NegocioException(
+                    "Si el jefe no participa, debe repartir la comisión entre dos vendedores asociados");
+        }
+        if (repartos.get(0).getIdSocio().equals(repartos.get(1).getIdSocio())) {
+            throw new NegocioException("Los dos vendedores del reparto deben ser distintos");
+        }
+        validarPorcentajeReparto(repartos, true);
+        validarPorcentajeReparto(repartos, false);
+    }
+
+    private void validarPorcentajeReparto(List<ComisionRepartoSocioDTO> repartos,
+                                          boolean inicial) {
+        BigDecimal suma = BigDecimal.ZERO;
+        boolean hayPorcentajes = false;
+        for (ComisionRepartoSocioDTO r : repartos) {
+            boolean participa = inicial ? r.isParticipaInicial() : r.isParticipaCuotas();
+            if (!participa) {
+                continue;
+            }
+            BigDecimal pct = inicial ? r.getPorcentajeInicial() : r.getPorcentajeCuotas();
+            if (pct != null) {
+                hayPorcentajes = true;
+                suma = suma.add(pct);
+            }
+        }
+        if (hayPorcentajes && suma.subtract(BigDecimal.ONE).abs()
+                .compareTo(new BigDecimal("0.0001")) > 0) {
+            throw new NegocioException(inicial
+                    ? "El reparto del pago inicial entre los vendedores debe sumar 100%"
+                    : "El reparto de las letras entre los vendedores debe sumar 100%");
+        }
     }
 
     // ── Generación de comisión + pagos ─────────────────────────────────────────
@@ -535,6 +662,7 @@ public class VentaService {
         Comision comision = new Comision();
         comision.setIdVendedor(venta.getIdVendedor());
         comision.setIdVendedorAsociado(venta.getIdVendedorAsociado());
+        comision.setParticipaJefe(venta.isParticipaJefe());
         comision.setIdVenta(venta.getId());
         comision.setIdEmpresa(venta.getIdEmpresa());
         // Es UNA comisión por venta agrupada; se referencia al primer lote

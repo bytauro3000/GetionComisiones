@@ -113,14 +113,31 @@ public class ComisionRepartoService {
             filas.add(fila);
         }
 
-        if (inicialTotal != null && sumaInicial.compareTo(inicialTotal.add(TOLERANCIA)) > 0) {
-            throw new NegocioException("El reparto del pago inicial supera el total ("
-                    + inicialTotal.setScale(2, RoundingMode.HALF_UP) + " USD)");
-        }
-        if (cuotaBase != null && cuotaBase.signum() > 0
-                && sumaCuota.compareTo(cuotaBase.add(TOLERANCIA)) > 0) {
-            throw new NegocioException("El reparto por letra supera el monto de la cuota ("
-                    + cuotaBase.setScale(2, RoundingMode.HALF_UP) + " USD)");
+        if (!comision.isParticipaJefe()) {
+            if (socios == null || socios.size() != 2) {
+                throw new NegocioException(
+                        "Si el jefe no participa, el reparto debe ser entre dos vendedores asociados");
+            }
+            if (inicialTotal != null
+                    && sumaInicial.subtract(inicialTotal).abs().compareTo(TOLERANCIA) > 0) {
+                throw new NegocioException(
+                        "Si el jefe no participa, el reparto del pago inicial debe sumar el 100%");
+            }
+            if (cuotaBase != null && cuotaBase.signum() > 0
+                    && sumaCuota.subtract(cuotaBase).abs().compareTo(TOLERANCIA) > 0) {
+                throw new NegocioException(
+                        "Si el jefe no participa, el reparto de las letras debe sumar el 100%");
+            }
+        } else {
+            if (inicialTotal != null && sumaInicial.compareTo(inicialTotal.add(TOLERANCIA)) > 0) {
+                throw new NegocioException("El reparto del pago inicial supera el total ("
+                        + inicialTotal.setScale(2, RoundingMode.HALF_UP) + " USD)");
+            }
+            if (cuotaBase != null && cuotaBase.signum() > 0
+                    && sumaCuota.compareTo(cuotaBase.add(TOLERANCIA)) > 0) {
+                throw new NegocioException("El reparto por letra supera el monto de la cuota ("
+                        + cuotaBase.setScale(2, RoundingMode.HALF_UP) + " USD)");
+            }
         }
 
         repartoRepository.saveAll(filas);

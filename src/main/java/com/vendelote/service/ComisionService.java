@@ -20,6 +20,7 @@ import com.vendelote.dto.ComisionRepartoSocioDTO;
 import com.vendelote.dto.PagoComisionDTO;
 import com.vendelote.entity.Cliente;
 import com.vendelote.entity.Comision;
+import com.vendelote.entity.ComisionReparto;
 import com.vendelote.entity.Empresa;
 import com.vendelote.entity.FacturaExterna;
 import com.vendelote.entity.Lote;
@@ -31,8 +32,10 @@ import com.vendelote.enums.EstadoComision;
 import com.vendelote.enums.EstadoPago;
 import com.vendelote.enums.FormaPago;
 import com.vendelote.enums.ModalidadVenta;
+import com.vendelote.enums.TipoPago;
 import com.vendelote.exception.NegocioException;
 import com.vendelote.repository.ClienteRepository;
+import com.vendelote.repository.ComisionRepartoRepository;
 import com.vendelote.repository.ComisionRepository;
 import com.vendelote.repository.ComprobantePagoRepository;
 import com.vendelote.repository.EmpresaRepository;
@@ -63,6 +66,7 @@ public class ComisionService {
     private final EmpresaRepository empresaRepository;
     private final VentaService ventaService;
     private final ComisionRepartoService repartoService;
+    private final ComisionRepartoRepository comisionRepartoRepository;
     private final UsuarioRepository usuarioRepository;
 
     @Transactional(readOnly = true)
@@ -70,9 +74,14 @@ public class ComisionService {
         Integer idV = TenantContext.idVendedorRequerido();
         Integer idAsociadoActual = TenantContext.esAsociado()
                 ? TenantContext.idUsuarioActual() : null;
+        Map<Integer, List<ComisionReparto>> repartosPorComision = comisionRepartoRepository
+                .findByIdVendedor(idV).stream()
+                .collect(Collectors.groupingBy(ComisionReparto::getIdComision));
         List<Comision> comisiones = comisionRepository.findByIdVendedorOrderByIdDesc(idV).stream()
                 .filter(c -> idAsociadoActual == null
-                        || idAsociadoActual.equals(c.getIdVendedorAsociado()))
+                        || idAsociadoActual.equals(c.getIdVendedorAsociado())
+                        || repartosPorComision.getOrDefault(c.getId(), List.of()).stream()
+                                .anyMatch(r -> idAsociadoActual.equals(r.getIdSocio())))
                 .toList();
         if (estado != null && !estado.isBlank()) {
             EstadoComision filtro;
@@ -108,9 +117,18 @@ public class ComisionService {
                 .map(id -> clienteRepository.findByIdAndIdVendedor(id, idV).orElse(null))
                 .filter(c -> c != null)
                 .collect(Collectors.toMap(Cliente::getId, c -> c, (a, b) -> a));
-        Map<Integer, String> nombresAsociados = usuarioRepository.findAllById(
-                        comisiones.stream().map(Comision::getIdVendedorAsociado)
-                                .filter(java.util.Objects::nonNull).distinct().toList())
+        java.util.Set<Integer> idsAsociados = comisiones.stream()
+                .map(Comision::getIdVendedorAsociado)
+                .filter(java.util.Objects::nonNull)
+                .collect(Collectors.toCollection(java.util.LinkedHashSet::new));
+        for (Comision c : comisiones) {
+            for (ComisionReparto r : repartosPorComision.getOrDefault(c.getId(), List.of())) {
+                if (r.getIdSocio() != null) {
+                    idsAsociados.add(r.getIdSocio());
+                }
+            }
+        }
+        Map<Integer, String> nombresAsociados = usuarioRepository.findAllById(idsAsociados)
                 .stream().collect(Collectors.toMap(
                         Usuario::getId,
                         u -> (u.getNombres() + " "
@@ -141,13 +159,25 @@ public class ComisionService {
                 }
             }
 
-            BigDecimal montoAsociado = BigDecimal.ZERO.setScale(2);
-            BigDecimal montoJefe = c.getMontoTotal();
-            if (c.getIdVendedorAsociado() != null) {
-                montoAsociado = c.getMontoTotal()
-                        .multiply(new BigDecimal("0.50"))
-                        .setScale(2, RoundingMode.HALF_UP);
-                montoJefe = c.getMontoTotal().subtract(montoAsociado);
+            List<ComisionReparto> repartos = repartosPorComision.getOrDefault(c.getId(), List.of());
+            BigDecimal montoAsociado = BigDecimal.ZERO;
+            for (ComisionReparto r : repartos) {
+                for (PagoComision p : pagos) {
+                    montoAsociado = montoAsociado.add(shareSocio(r, c, p));
+                }
+            }
+            montoAsociado = montoAsociado.setScale(2, RoundingMode.HALF_UP);
+            BigDecimal montoJefe = c.getMontoTotal().subtract(montoAsociado).setScale(2, RoundingMode.HALF_UP);
+            if (montoJefe.signum() < 0) {
+                montoJefe = BigDecimal.ZERO;
+            }
+            String vendedorAsociado = repartos.stream()
+                    .map(r -> nombresAsociados.get(r.getIdSocio()))
+                    .filter(java.util.Objects::nonNull)
+                    .distinct()
+                    .collect(Collectors.joining(", "));
+            if (vendedorAsociado.isBlank() && c.getIdVendedorAsociado() != null) {
+                vendedorAsociado = nombresAsociados.getOrDefault(c.getIdVendedorAsociado(), "");
             }
 
             return new ComisionListadoDTO(
@@ -158,8 +188,8 @@ public class ComisionService {
                     lote != null ? lote.getProyecto() + " Mz." + lote.getManzana() + " Lt." + lote.getNumero() : "",
                     c.getIdEmpresa(), empresa != null ? empresa.getRazonSocial() : "",
                     nombreCliente,
-                    c.getIdVendedorAsociado(), nombresAsociados.get(c.getIdVendedorAsociado()),
-                    montoJefe, montoAsociado,
+                    c.getIdVendedorAsociado(), vendedorAsociado,
+                    montoJefe, montoAsociado, c.isParticipaJefe(),
                     (int) pendientes, montoPendiente,
                     repartoService.listar(c.getId(), idV),
                     pagos.stream().map(ventaService::toPagoDTO).toList());
@@ -368,10 +398,42 @@ public class ComisionService {
                         id, TenantContext.idVendedorRequerido())
                 .orElseThrow(() -> new NegocioException("Comisión no encontrada"));
         if (TenantContext.esAsociado()
-                && !TenantContext.idUsuarioActual().equals(comision.getIdVendedorAsociado())) {
+                && !TenantContext.idUsuarioActual().equals(comision.getIdVendedorAsociado())
+                && comisionRepartoRepository
+                        .findByIdComisionAndIdVendedor(comision.getId(), comision.getIdVendedor())
+                        .stream()
+                        .noneMatch(r -> TenantContext.idUsuarioActual().equals(r.getIdSocio()))) {
             throw new NegocioException("Comisión no encontrada");
         }
         return comision;
+    }
+
+    /** Parte del socio en un pago; según el modo (monto fijo o porcentaje). */
+    private BigDecimal shareSocio(ComisionReparto r, Comision c, PagoComision p) {
+        boolean esInicial = p.getTipo() == TipoPago.ANTICIPO || p.getTipo() == TipoPago.TOTAL;
+        if (esInicial) {
+            if (!r.isParticipaInicial()) {
+                return BigDecimal.ZERO;
+            }
+            if (r.getMontoInicial() != null) {
+                return r.getMontoInicial();
+            }
+            BigDecimal base = p.getTipo() == TipoPago.TOTAL ? c.getMontoTotal() : c.getMontoAnticipo();
+            BigDecimal pct = r.getPorcentajeInicial() == null
+                    ? BigDecimal.ZERO : r.getPorcentajeInicial();
+            return pct.multiply(base == null ? BigDecimal.ZERO : base)
+                    .setScale(2, RoundingMode.HALF_UP);
+        }
+        if (!r.isParticipaCuotas()) {
+            return BigDecimal.ZERO;
+        }
+        if (r.getMontoCuotaSocio() != null) {
+            return r.getMontoCuotaSocio();
+        }
+        BigDecimal pct = r.getPorcentajeCuotas() == null
+                ? BigDecimal.ZERO : r.getPorcentajeCuotas();
+        return pct.multiply(p.getMonto() == null ? BigDecimal.ZERO : p.getMonto())
+                .setScale(2, RoundingMode.HALF_UP);
     }
 
     @Transactional(readOnly = true)

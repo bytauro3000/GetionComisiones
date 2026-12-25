@@ -68,6 +68,10 @@ public class Venta implements TenantEntity {
     @Column(name = "id_vendedor_asociado")
     private Integer idVendedorAsociado;
 
+    /** false = caso excepcional: el jefe no participa de la comisión. */
+    @Column(name = "participa_jefe", nullable = false)
+    private boolean participaJefe = true;
+
     @Column(name = "id_empresa", nullable = false)
     private Integer idEmpresa;
 

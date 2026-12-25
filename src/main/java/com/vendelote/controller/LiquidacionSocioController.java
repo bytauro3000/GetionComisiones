@@ -15,6 +15,7 @@ import org.springframework.web.bind.annotation.RestController;
 
 import com.vendelote.dto.LiquidacionResumenDTO;
 import com.vendelote.dto.LiquidacionSocioDTO;
+import com.vendelote.dto.LiquidacionSocioDetalleDTO;
 import com.vendelote.dto.SaldoSocioDTO;
 import com.vendelote.enums.AccionAuditoria;
 import com.vendelote.service.AuditoriaService;
@@ -40,6 +41,11 @@ public class LiquidacionSocioController {
     @GetMapping("/sugerir")
     public ResponseEntity<LiquidacionResumenDTO> sugerir(@RequestParam Integer idSocio) {
         return ResponseEntity.ok(liquidacionService.sugerir(idSocio));
+    }
+
+    @GetMapping("/detalle")
+    public ResponseEntity<LiquidacionSocioDetalleDTO> detalle(@RequestParam Integer idSocio) {
+        return ResponseEntity.ok(liquidacionService.detalle(idSocio));
     }
 
     @GetMapping

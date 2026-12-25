@@ -3,23 +3,30 @@ package com.vendelote.service;
 import java.math.BigDecimal;
 import java.math.RoundingMode;
 import java.time.LocalDate;
+import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.function.Function;
 import java.util.stream.Collectors;
 
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import com.vendelote.dto.LiquidacionItemDTO;
 import com.vendelote.dto.LiquidacionResumenDTO;
 import com.vendelote.dto.LiquidacionSocioDTO;
+import com.vendelote.dto.LiquidacionSocioDetalleDTO;
 import com.vendelote.dto.SaldoSocioDTO;
 import com.vendelote.entity.Comision;
 import com.vendelote.entity.ComisionReparto;
 import com.vendelote.entity.Comprobante;
 import com.vendelote.entity.ComprobantePago;
 import com.vendelote.entity.LiquidacionSocio;
+import com.vendelote.entity.LiquidacionSocioDetalle;
+import com.vendelote.entity.Lote;
 import com.vendelote.entity.PagoComision;
 import com.vendelote.entity.Usuario;
 import com.vendelote.enums.EstadoComision;
@@ -32,7 +39,9 @@ import com.vendelote.repository.ComisionRepartoRepository;
 import com.vendelote.repository.ComisionRepository;
 import com.vendelote.repository.ComprobantePagoRepository;
 import com.vendelote.repository.ComprobanteRepository;
+import com.vendelote.repository.LiquidacionSocioDetalleRepository;
 import com.vendelote.repository.LiquidacionSocioRepository;
+import com.vendelote.repository.LoteRepository;
 import com.vendelote.repository.PagoComisionRepository;
 import com.vendelote.repository.UsuarioRepository;
 import com.vendelote.security.TenantContext;
@@ -55,6 +64,8 @@ public class LiquidacionSocioService {
     private final ComprobanteRepository comprobanteRepository;
     private final ComprobantePagoRepository comprobantePagoRepository;
     private final LiquidacionSocioRepository liquidacionRepository;
+    private final LiquidacionSocioDetalleRepository detalleRepository;
+    private final LoteRepository loteRepository;
 
     @Transactional(readOnly = true)
     public List<SaldoSocioDTO> saldos() {
@@ -93,6 +104,23 @@ public class LiquidacionSocioService {
         return lista.stream().map(l -> toDTO(l, socios.get(l.getIdSocio()))).toList();
     }
 
+    @Transactional(readOnly = true)
+    public LiquidacionSocioDetalleDTO detalle(Integer idSocio) {
+        Integer idV = TenantContext.idVendedorRequerido();
+        Integer efectivo = idSocioEfectivo(idSocio);
+        if (efectivo == null) {
+            throw new NegocioException("Debe indicar el socio");
+        }
+        LiquidacionResumenDTO r = calcular(efectivo, idV);
+        List<LiquidacionItemDTO> items = construirItems(efectivo, idV).stream()
+                .map(ItemSocio::toDTO)
+                .toList();
+        return new LiquidacionSocioDetalleDTO(
+                r.getIdSocio(), r.getSocioNombre(), r.getMontoBruto(),
+                r.getMontoLiquidado(), r.getMontoPendiente(), r.getDescuentoIgv(),
+                r.getDescuentoDetraccion(), r.getMontoNeto(), items);
+    }
+
     @Transactional
     public LiquidacionSocioDTO crear(LiquidacionSocioDTO dto) {
         Integer idV = TenantContext.idVendedorRequerido();
@@ -103,7 +131,30 @@ public class LiquidacionSocioService {
                 .filter(u -> u.getRol() == RolUsuario.VENDEDOR_ASOCIADO)
                 .orElseThrow(() -> new NegocioException("Vendedor socio no encontrado"));
 
-        BigDecimal bruto = monto(dto.getMontoBruto());
+        List<Integer> idsPagos = dto.getIdsPagos() == null
+                ? List.of()
+                : dto.getIdsPagos().stream().filter(Objects::nonNull).distinct().toList();
+        if (idsPagos.isEmpty()) {
+            throw new NegocioException("Seleccione al menos un lote/pago cobrado para liquidar");
+        }
+
+        Map<Integer, ItemSocio> disponibles = construirItems(socio.getId(), idV).stream()
+                .filter(i -> i.montoPendiente.signum() > 0)
+                .collect(Collectors.toMap(i -> i.pago.getId(), Function.identity(), (a, b) -> a));
+        List<ItemSocio> seleccionados = new ArrayList<>();
+        for (Integer idPago : idsPagos) {
+            ItemSocio item = disponibles.get(idPago);
+            if (item == null) {
+                throw new NegocioException(
+                        "El pago #" + idPago + " no está disponible para liquidar (ya fue liquidado o no está cobrado)");
+            }
+            seleccionados.add(item);
+        }
+
+        BigDecimal bruto = seleccionados.stream()
+                .map(i -> i.montoPendiente)
+                .reduce(BigDecimal.ZERO, BigDecimal::add)
+                .setScale(2, RoundingMode.HALF_UP);
         BigDecimal igv = monto(dto.getDescuentoIgv());
         BigDecimal detraccion = monto(dto.getDescuentoDetraccion());
         BigDecimal neto = bruto.subtract(igv).subtract(detraccion);
@@ -121,7 +172,29 @@ public class LiquidacionSocioService {
         l.setMontoNeto(neto.setScale(2, RoundingMode.HALF_UP));
         l.setReferencia(limpiar(dto.getReferencia()));
         l.setNotas(limpiar(dto.getNotas()));
-        return toDTO(liquidacionRepository.save(l), socio);
+        LiquidacionSocio guardada = liquidacionRepository.save(l);
+
+        for (ItemSocio item : seleccionados) {
+            LiquidacionSocioDetalle detalle = new LiquidacionSocioDetalle();
+            detalle.setIdVendedor(idV);
+            detalle.setIdLiquidacion(guardada.getId());
+            detalle.setIdSocio(socio.getId());
+            detalle.setIdPago(item.pago.getId());
+            detalle.setIdComision(item.comision.getId());
+            detalle.setIdLote(item.comision.getIdLote());
+            if (item.lote != null) {
+                detalle.setPrograma(item.lote.getProyecto());
+                detalle.setManzana(item.lote.getManzana());
+                detalle.setNumero(item.lote.getNumero());
+            }
+            detalle.setTipoPago(item.pago.getTipo() != null ? item.pago.getTipo().name() : null);
+            detalle.setNumeroCuota(item.pago.getNumeroCuota());
+            detalle.setFechaPago(item.pago.getFechaPago());
+            detalle.setMontoBruto(item.montoPendiente.setScale(2, RoundingMode.HALF_UP));
+            detalleRepository.save(detalle);
+        }
+
+        return toDTO(guardada, socio);
     }
 
     @Transactional
@@ -130,6 +203,7 @@ public class LiquidacionSocioService {
         LiquidacionSocio l = liquidacionRepository.findById(id)
                 .filter(x -> x.getIdVendedor().equals(idV))
                 .orElseThrow(() -> new NegocioException("Liquidación no encontrada"));
+        detalleRepository.deleteByIdLiquidacionAndIdVendedor(id, idV);
         liquidacionRepository.delete(l);
     }
 
@@ -140,38 +214,14 @@ public class LiquidacionSocioService {
                 .filter(u -> u.getRol() == RolUsuario.VENDEDOR_ASOCIADO)
                 .orElseThrow(() -> new NegocioException("Vendedor socio no encontrado"));
 
-        List<Comision> comisiones = comisionRepository.findByIdVendedorOrderByIdDesc(idV);
-        Map<Integer, ComisionReparto> repartoPorComision = repartoRepository
-                .findByIdVendedor(idV).stream()
-                .filter(r -> r.getIdSocio().equals(idSocio))
-                .collect(Collectors.toMap(ComisionReparto::getIdComision, Function.identity(), (a, b) -> a));
-
+        List<ItemSocio> items = construirItems(idSocio, idV);
         Map<Integer, PagoComision> pagosPorId = new HashMap<>();
         Map<Integer, BigDecimal> sharePorPago = new HashMap<>();
         BigDecimal bruto = BigDecimal.ZERO;
-
-        for (Comision c : comisiones) {
-            if (c.getEstado() == EstadoComision.ANULADA) {
-                continue;
-            }
-            ComisionReparto reparto = repartoPorComision.get(c.getId());
-            if (reparto == null) {
-                continue;
-            }
-            List<PagoComision> pagos = pagoRepository
-                    .findByIdComisionAndIdVendedorOrderByFechaProgramadaAscNumeroCuotaAsc(c.getId(), idV);
-            for (PagoComision p : pagos) {
-                if (p.getEstado() != EstadoPago.PAGADO) {
-                    continue;
-                }
-                BigDecimal share = shareSocio(reparto, c, p);
-                if (share.signum() <= 0) {
-                    continue;
-                }
-                pagosPorId.put(p.getId(), p);
-                sharePorPago.put(p.getId(), share);
-                bruto = bruto.add(share);
-            }
+        for (ItemSocio item : items) {
+            pagosPorId.put(item.pago.getId(), item.pago);
+            sharePorPago.put(item.pago.getId(), item.share);
+            bruto = bruto.add(item.share);
         }
 
         BigDecimal igv = BigDecimal.ZERO;
@@ -234,6 +284,140 @@ public class LiquidacionSocioService {
         return new LiquidacionResumenDTO(socio.getId(), nombre(socio),
                 escalar(bruto), escalar(igv), escalar(detraccion), escalar(neto),
                 escalar(liquidado), escalar(pendiente));
+    }
+
+    /**
+     * Pagos de comisión cobrados del socio con su parte y cuánto queda
+     * pendiente por liquidar. Las liquidaciones históricas sin detalle se
+     * asignan a los pagos más antiguos para no volver a liquidarlos.
+     */
+    private List<ItemSocio> construirItems(Integer idSocio, Integer idV) {
+        List<Comision> comisiones = comisionRepository.findByIdVendedorOrderByIdDesc(idV);
+        Map<Integer, ComisionReparto> repartoPorComision = repartoRepository
+                .findByIdVendedor(idV).stream()
+                .filter(r -> r.getIdSocio().equals(idSocio))
+                .collect(Collectors.toMap(ComisionReparto::getIdComision, Function.identity(), (a, b) -> a));
+
+        Map<Integer, Lote> lotes = new HashMap<>();
+        List<ItemSocio> items = new ArrayList<>();
+        for (Comision c : comisiones) {
+            if (c.getEstado() == EstadoComision.ANULADA) {
+                continue;
+            }
+            ComisionReparto reparto = repartoPorComision.get(c.getId());
+            if (reparto == null) {
+                continue;
+            }
+            List<PagoComision> pagos = pagoRepository
+                    .findByIdComisionAndIdVendedorOrderByFechaProgramadaAscNumeroCuotaAsc(c.getId(), idV);
+            for (PagoComision p : pagos) {
+                if (p.getEstado() != EstadoPago.PAGADO) {
+                    continue;
+                }
+                BigDecimal share = shareSocio(reparto, c, p);
+                if (share.signum() <= 0) {
+                    continue;
+                }
+                Lote lote = null;
+                if (c.getIdLote() != null) {
+                    if (!lotes.containsKey(c.getIdLote())) {
+                        lotes.put(c.getIdLote(),
+                                loteRepository.findByIdAndIdVendedor(c.getIdLote(), idV).orElse(null));
+                    }
+                    lote = lotes.get(c.getIdLote());
+                }
+                items.add(new ItemSocio(p, c, lote, share));
+            }
+        }
+
+        items.sort(Comparator
+                .comparing((ItemSocio i) -> i.fechaPago(),
+                        Comparator.nullsFirst(Comparator.naturalOrder()))
+                .thenComparing(i -> i.pago.getId(), Comparator.nullsLast(Comparator.naturalOrder())));
+
+        List<LiquidacionSocioDetalle> detalles =
+                detalleRepository.findByIdVendedorAndIdSocio(idV, idSocio);
+        Map<Integer, BigDecimal> detallePorPago = new HashMap<>();
+        BigDecimal totalDetalles = BigDecimal.ZERO;
+        for (LiquidacionSocioDetalle d : detalles) {
+            BigDecimal m = d.getMontoBruto() != null ? d.getMontoBruto() : BigDecimal.ZERO;
+            detallePorPago.merge(d.getIdPago(), m, BigDecimal::add);
+            totalDetalles = totalDetalles.add(m);
+        }
+        BigDecimal liquidado = liquidacionRepository
+                .findByIdVendedorAndIdSocioOrderByFechaRegistroDesc(idV, idSocio).stream()
+                .map(LiquidacionSocio::getMontoBruto)
+                .filter(Objects::nonNull)
+                .reduce(BigDecimal.ZERO, BigDecimal::add);
+        BigDecimal historico = liquidado.subtract(totalDetalles);
+        if (historico.signum() < 0) {
+            historico = BigDecimal.ZERO;
+        }
+
+        for (ItemSocio item : items) {
+            BigDecimal detallado = detallePorPago.getOrDefault(item.pago.getId(), BigDecimal.ZERO);
+            if (detallado.compareTo(item.share) > 0) {
+                detallado = item.share;
+            }
+            item.montoLiquidado = detallado;
+            item.montoPendiente = item.share.subtract(detallado);
+        }
+
+        BigDecimal restanteHistorico = historico;
+        for (ItemSocio item : items) {
+            if (restanteHistorico.signum() <= 0) {
+                break;
+            }
+            if (item.montoPendiente.signum() <= 0) {
+                continue;
+            }
+            BigDecimal consume = item.montoPendiente.min(restanteHistorico);
+            item.montoPendiente = item.montoPendiente.subtract(consume);
+            item.montoLiquidado = item.montoLiquidado.add(consume);
+            restanteHistorico = restanteHistorico.subtract(consume);
+        }
+        return items;
+    }
+
+    private static final class ItemSocio {
+        final PagoComision pago;
+        final Comision comision;
+        final Lote lote;
+        final BigDecimal share;
+        BigDecimal montoLiquidado = BigDecimal.ZERO;
+        BigDecimal montoPendiente = BigDecimal.ZERO;
+
+        ItemSocio(PagoComision pago, Comision comision, Lote lote, BigDecimal share) {
+            this.pago = pago;
+            this.comision = comision;
+            this.lote = lote;
+            this.share = share;
+        }
+
+        LocalDate fechaPago() {
+            return pago.getFechaPago() != null ? pago.getFechaPago() : pago.getFechaProgramada();
+        }
+
+        LiquidacionItemDTO toDTO() {
+            LiquidacionItemDTO dto = new LiquidacionItemDTO();
+            dto.setIdPago(pago.getId());
+            dto.setIdComision(comision.getId());
+            dto.setIdLote(comision.getIdLote());
+            dto.setPrograma(lote != null ? lote.getProyecto() : null);
+            dto.setManzana(lote != null ? lote.getManzana() : null);
+            dto.setNumero(lote != null ? lote.getNumero() : null);
+            dto.setTipoPago(pago.getTipo() != null ? pago.getTipo().name() : null);
+            dto.setNumeroCuota(pago.getNumeroCuota());
+            dto.setFechaPago(pago.getFechaPago());
+            dto.setFechaProgramada(pago.getFechaProgramada());
+            dto.setMontoPago(pago.getMonto() != null
+                    ? pago.getMonto().setScale(2, RoundingMode.HALF_UP) : null);
+            dto.setMontoSocio(share.setScale(2, RoundingMode.HALF_UP));
+            dto.setMontoLiquidado(montoLiquidado.setScale(2, RoundingMode.HALF_UP));
+            dto.setMontoPendiente(montoPendiente.setScale(2, RoundingMode.HALF_UP));
+            dto.setEstado(montoPendiente.signum() > 0 ? "PENDIENTE" : "LIQUIDADO");
+            return dto;
+        }
     }
 
     /** Parte del socio en un pago; según el modo (monto fijo o porcentaje). */

@@ -45,7 +45,7 @@ import lombok.RequiredArgsConstructor;
 public class LoteService {
 
     private static final int MAX_CUOTAS_DEFAULT = 160;
-    private static final int MAX_CUOTAS_PRUDENCIA_IV = 170;
+    private static final int MAX_CUOTAS_AMPLIADO = 170;
     private static final Pattern PRUDENCIA_IV =
             Pattern.compile("\\b(IV|4|4TA|CUARTA)\\b");
 
@@ -338,7 +338,7 @@ public class LoteService {
             return;
         }
         int maximo = permiteCuotasHasta170(proyecto.getNombre())
-                ? MAX_CUOTAS_PRUDENCIA_IV
+                ? MAX_CUOTAS_AMPLIADO
                 : MAX_CUOTAS_DEFAULT;
         if (numCuotas > maximo) {
             throw new NegocioException(
@@ -355,7 +355,8 @@ public class LoteService {
                 .toUpperCase(Locale.ROOT);
         return (normalizado.contains("PRUDENCIA")
                 && PRUDENCIA_IV.matcher(normalizado).find())
-                || normalizado.contains("VINA IMPERIAL");
+                || normalizado.contains("VINA IMPERIAL")
+                || normalizado.contains("VILLA FAMILIA");
     }
 
     /**

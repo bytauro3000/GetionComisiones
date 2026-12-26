@@ -206,6 +206,9 @@ public class VentaService {
                         .stream().map(this::aRepartoSocioDTO).toList();
         VentaVendedoresDTO dto = new VentaVendedoresDTO();
         dto.setIdVenta(venta.getId());
+        dto.setModalidad(venta.getModalidad().name());
+        dto.setPrecioVenta(venta.getPrecioVenta());
+        dto.setMontoInicial(venta.getMontoInicial());
         dto.setIdVendedorAsociado(venta.getIdVendedorAsociado());
         dto.setParticipaJefe(venta.isParticipaJefe());
         dto.setSocios(socios);
@@ -223,7 +226,28 @@ public class VentaService {
         }
         Venta venta = buscar(id);
         if (venta.getEstado() != EstadoVenta.ACTIVA) {
-            throw new NegocioException("Solo se pueden cambiar vendedores de ventas activas");
+            throw new NegocioException("Solo se pueden editar ventas activas");
+        }
+
+        BigDecimal nuevoPrecio = dto.getPrecioVenta() != null
+                ? dto.getPrecioVenta().setScale(2, RoundingMode.HALF_UP)
+                : venta.getPrecioVenta();
+        if (nuevoPrecio == null || nuevoPrecio.signum() <= 0) {
+            throw new NegocioException("El costo total debe ser mayor a 0");
+        }
+        BigDecimal nuevaInicial;
+        if (venta.getModalidad() == ModalidadVenta.CONTADO) {
+            nuevaInicial = nuevoPrecio;
+        } else {
+            nuevaInicial = dto.getMontoInicial() != null
+                    ? dto.getMontoInicial().setScale(2, RoundingMode.HALF_UP)
+                    : venta.getMontoInicial();
+            if (nuevaInicial == null || nuevaInicial.signum() <= 0) {
+                throw new NegocioException("La inicial debe ser mayor a 0");
+            }
+            if (nuevaInicial.compareTo(nuevoPrecio) >= 0) {
+                throw new NegocioException("La inicial debe ser menor al costo total");
+            }
         }
 
         boolean participaJefe = dto.getParticipaJefe() == null || dto.getParticipaJefe();
@@ -247,25 +271,32 @@ public class VentaService {
 
         Comision comision = comisionRepository
                 .findByIdVentaAndIdVendedor(id, venta.getIdVendedor()).orElse(null);
+        ParametroComision parametro = null;
         if (comision != null) {
             if (comision.getEstado() == EstadoComision.ANULADA) {
                 throw new NegocioException("La venta está anulada");
             }
-            boolean tienePagosCobrados = pagoRepository
+            List<PagoComision> pagosExistentes = pagoRepository
                     .findByIdComisionAndIdVendedorOrderByFechaProgramadaAscNumeroCuotaAsc(
-                            comision.getId(), venta.getIdVendedor())
-                    .stream().anyMatch(p -> p.getEstado() == EstadoPago.PAGADO);
+                            comision.getId(), venta.getIdVendedor());
+            boolean tienePagosCobrados = pagosExistentes.stream()
+                    .anyMatch(p -> p.getEstado() == EstadoPago.PAGADO
+                            || p.getIdFacturaExterna() != null);
             if (tienePagosCobrados) {
                 throw new NegocioException(
-                        "No se pueden cambiar vendedores: la comisión ya tiene pagos cobrados");
+                        "No se pueden cambiar importes ni vendedores: la comisión ya tiene pagos cobrados o facturados");
             }
+            parametro = parametroService.resolver(venta.getIdEmpresa());
         }
 
+        venta.setPrecioVenta(nuevoPrecio);
+        venta.setMontoInicial(nuevaInicial);
         venta.setIdVendedorAsociado(idAsociado);
         venta.setParticipaJefe(participaJefe);
         ventaRepository.save(venta);
 
         if (comision != null) {
+            recalcularComisionSinPagos(venta, comision, parametro);
             comision.setIdVendedorAsociado(idAsociado);
             comision.setParticipaJefe(participaJefe);
             comisionRepository.save(comision);
@@ -278,6 +309,98 @@ public class VentaService {
         }
 
         return obtenerVendedores(id);
+    }
+
+    /** Recalcula comisión y plan de pagos al editar costo total o inicial (sin pagos cobrados). */
+    private void recalcularComisionSinPagos(Venta venta, Comision comision,
+                                             ParametroComision parametro) {
+        boolean contado = venta.getModalidad() == ModalidadVenta.CONTADO;
+        BigDecimal total;
+        BigDecimal porcentaje = null;
+        if (venta.getComisionManual() != null) {
+            total = venta.getComisionManual();
+        } else {
+            porcentaje = contado ? parametro.getPorcentajeComisionContado()
+                    : parametro.getPorcentajeComision();
+            total = venta.getPrecioVenta().multiply(porcentaje)
+                    .setScale(2, RoundingMode.HALF_UP);
+        }
+        if (total.signum() < 0) {
+            throw new NegocioException("La comisión no puede ser negativa");
+        }
+
+        BigDecimal montoCuota = comision.getMontoCuota() != null && comision.getMontoCuota().signum() > 0
+                ? comision.getMontoCuota() : parametro.getMontoCuota();
+        BigDecimal porcentajeAnticipo = null;
+        if (!contado) {
+            porcentajeAnticipo = comision.getPorcentajeAnticipo() != null
+                    ? comision.getPorcentajeAnticipo() : parametro.getAnticipoPorcentaje();
+            if (venta.getPorcentajeAnticipo() != null) {
+                porcentajeAnticipo = venta.getPorcentajeAnticipo();
+            }
+        }
+        BigDecimal anticipo = contado ? BigDecimal.ZERO
+                : calcularAnticipo(venta, parametro, total, porcentajeAnticipo);
+        BigDecimal saldo = total.subtract(anticipo);
+
+        List<PagoComision> pagosViejos = pagoRepository
+                .findByIdComisionAndIdVendedorOrderByFechaProgramadaAscNumeroCuotaAsc(
+                        comision.getId(), comision.getIdVendedor());
+        if (!pagosViejos.isEmpty()) {
+            pagoRepository.deleteAll(pagosViejos);
+            pagoRepository.flush();
+        }
+
+        comision.setMontoTotal(total);
+        comision.setMontoPagado(BigDecimal.ZERO);
+        comision.setMontoCuota(montoCuota);
+        comision.setPorcentajeAplicado(venta.getComisionManual() == null ? porcentaje : null);
+        comision.setPorcentajeAnticipo(parametro.getAnticipoMontoFijo() != null
+                ? null : porcentajeAnticipo);
+        comision.setFechaInicioCuotas(contado ? venta.getFechaVenta() : venta.getFechaInicioCuotas());
+        comision.setEstado(total.signum() == 0 ? EstadoComision.PAGADA : EstadoComision.PENDIENTE);
+
+        List<PagoComision> pagos = new ArrayList<>();
+        if (contado) {
+            comision.setMontoAnticipo(BigDecimal.ZERO);
+            comision.setMontoSaldo(BigDecimal.ZERO);
+            comision.setCantidadCuotas(0);
+            if (total.signum() > 0) {
+                pagos.add(nuevoPago(venta, TipoPago.TOTAL, total, venta.getFechaVenta(), null));
+            }
+        } else {
+            comision.setMontoAnticipo(anticipo);
+            comision.setMontoSaldo(saldo);
+            if (anticipo.signum() > 0) {
+                pagos.add(nuevoPago(venta, TipoPago.ANTICIPO, anticipo, venta.getFechaVenta(), null));
+            }
+            if (saldo.signum() > 0) {
+                if (montoCuota.signum() <= 0) {
+                    throw new NegocioException("El monto de cuota debe ser mayor a 0");
+                }
+                int cantidad = saldo.divide(montoCuota, 0, RoundingMode.CEILING).intValue();
+                comision.setCantidadCuotas(cantidad);
+                LocalDate inicio = comision.getFechaInicioCuotas();
+                if (inicio == null) {
+                    inicio = venta.getFechaVenta().plusMonths(parametro.getMesesEspera());
+                    comision.setFechaInicioCuotas(inicio);
+                }
+                for (int i = 1; i <= cantidad; i++) {
+                    BigDecimal monto = (i < cantidad)
+                            ? montoCuota
+                            : saldo.subtract(montoCuota.multiply(BigDecimal.valueOf(cantidad - 1)));
+                    pagos.add(nuevoPago(venta, TipoPago.CUOTA, monto, inicio.plusMonths(i - 1), i));
+                }
+            } else {
+                comision.setCantidadCuotas(0);
+            }
+        }
+
+        Comision guardada = comisionRepository.save(comision);
+        for (PagoComision pago : pagos) {
+            pago.setIdComision(guardada.getId());
+            pagoRepository.save(pago);
+        }
     }
 
     private ComisionRepartoSocioDTO aRepartoSocioDTO(ComisionReparto r) {

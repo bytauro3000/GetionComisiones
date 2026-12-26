@@ -70,6 +70,15 @@ public class ComisionController {
         return ResponseEntity.ok(resultado);
     }
 
+    /** Regenera el plan de pagos pendiente con los datos actuales de la venta. */
+    @PostMapping("/{id}/recalcular-plan")
+    public ResponseEntity<ComisionListadoDTO> recalcularPlan(@PathVariable Integer id) {
+        ComisionListadoDTO resultado = comisionService.recalcularPlan(id);
+        auditoriaService.registrar(AccionAuditoria.ACTUALIZAR, "Comision", id,
+                "Plan de pagos recalculado");
+        return ResponseEntity.ok(resultado);
+    }
+
     @PostMapping("/{id}/pagos")
     public ResponseEntity<ComisionListadoDTO> cobrar(@PathVariable Integer id,
                                                      @Valid @RequestBody CobrarPagosDTO dto) {

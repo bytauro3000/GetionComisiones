@@ -49,6 +49,7 @@ import com.vendelote.repository.ComisionRepartoRepository;
 import com.vendelote.repository.ComisionRepository;
 import com.vendelote.repository.ComprobantePagoRepository;
 import com.vendelote.repository.EmpresaRepository;
+import com.vendelote.repository.LiquidacionSocioDetalleRepository;
 import com.vendelote.repository.LoteRepository;
 import com.vendelote.repository.PagoComisionRepository;
 import com.vendelote.repository.UsuarioRepository;
@@ -84,6 +85,7 @@ public class VentaService {
     private final VentaClienteRepository ventaClienteRepository;
     private final ComisionRepository comisionRepository;
     private final PagoComisionRepository pagoRepository;
+    private final LiquidacionSocioDetalleRepository liquidacionSocioDetalleRepository;
     private final ComisionRepartoRepository comisionRepartoRepository;
     private final ComprobantePagoRepository comprobantePagoRepository;
     private final LoteRepository loteRepository;
@@ -400,6 +402,63 @@ public class VentaService {
         for (PagoComision pago : pagos) {
             pago.setIdComision(guardada.getId());
             pagoRepository.save(pago);
+        }
+    }
+
+    /**
+     * Regenera el plan de pagos de una comisión existente usando el costo,
+     * inicial, modalidad y parámetros actuales de la venta. Solo se permite si
+     * no hay pagos cobrados/facturados ni pagos incluidos en liquidaciones.
+     */
+    @Transactional
+    public void recalcularPlanComision(Integer idComision) {
+        Integer idV = TenantContext.idVendedorRequerido();
+        if (!TenantContext.esVendedorJefe()) {
+            throw new NegocioException("Solo el vendedor jefe puede recalcular el plan de pagos");
+        }
+        Comision comision = comisionRepository.findByIdAndIdVendedor(idComision, idV)
+                .orElseThrow(() -> new NegocioException("Comisión no encontrada"));
+        if (comision.getEstado() == EstadoComision.ANULADA) {
+            throw new NegocioException("La comisión está anulada");
+        }
+        Venta venta = ventaRepository.findByIdAndIdVendedor(comision.getIdVenta(), idV)
+                .orElseThrow(() -> new NegocioException("Venta no encontrada"));
+        if (venta.getEstado() != EstadoVenta.ACTIVA) {
+            throw new NegocioException("Solo se puede recalcular el plan de una venta activa");
+        }
+
+        List<PagoComision> pagos = pagoRepository
+                .findByIdComisionAndIdVendedorOrderByFechaProgramadaAscNumeroCuotaAsc(
+                        comision.getId(), idV);
+        boolean bloqueado = pagos.stream().anyMatch(p ->
+                p.getEstado() == EstadoPago.PAGADO
+                        || p.getIdFacturaExterna() != null
+                        || p.isFacturadoExterno());
+        if (bloqueado) {
+            throw new NegocioException(
+                    "No se puede recalcular el plan: la comisión ya tiene pagos cobrados o facturados");
+        }
+        if (!pagos.isEmpty()) {
+            List<Integer> idsPagos = pagos.stream().map(PagoComision::getId).toList();
+            if (liquidacionSocioDetalleRepository.existsByIdPagoInAndIdVendedor(idsPagos, idV)) {
+                throw new NegocioException(
+                        "No se puede recalcular el plan: hay pagos incluidos en liquidaciones");
+            }
+        }
+
+        ParametroComision parametro = parametroService.resolver(venta.getIdEmpresa());
+        recalcularComisionSinPagos(venta, comision, parametro);
+
+        List<ComisionReparto> repartos = comisionRepartoRepository
+                .findByIdComisionAndIdVendedor(comision.getId(), idV);
+        if (!repartos.isEmpty()) {
+            List<ComisionRepartoSocioDTO> socios = repartos.stream()
+                    .map(this::aRepartoSocioDTO).toList();
+            BigDecimal inicialTotal = venta.getModalidad() == ModalidadVenta.CONTADO
+                    ? comision.getMontoTotal() : comision.getMontoAnticipo();
+            BigDecimal cuotaBase = comision.getCantidadCuotas() != null
+                    && comision.getCantidadCuotas() > 0 ? comision.getMontoCuota() : null;
+            repartoService.reemplazar(comision, socios, inicialTotal, cuotaBase);
         }
     }
 

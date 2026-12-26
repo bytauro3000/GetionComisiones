@@ -436,6 +436,17 @@ public class ComisionService {
                 .setScale(2, RoundingMode.HALF_UP);
     }
 
+    /** Regenera los pagos pendientes de una comisión con los datos actuales de la venta. */
+    @Transactional
+    public ComisionListadoDTO recalcularPlan(Integer idComision) {
+        if (!TenantContext.esVendedorJefe()) {
+            throw new NegocioException("Solo el vendedor jefe puede recalcular el plan de pagos");
+        }
+        Comision comision = buscar(idComision);
+        ventaService.recalcularPlanComision(comision.getId());
+        return obtener(idComision);
+    }
+
     @Transactional(readOnly = true)
     public List<ComisionRepartoDTO> obtenerRepartos(Integer idComision) {
         Comision comision = buscar(idComision);

@@ -173,7 +173,7 @@ public class SeparacionService {
         separacion.setFechaSeparacion(fechaSeparacion);
         separacion.setFechaVence(fechaVence);
         Cliente cliente = ajena ? null
-                : resolverCliente(dto.getIdCliente(), idV, separacion.getIdVendedorAsociado());
+                : resolverCliente(dto.getIdCliente(), idV);
         separacion.setIdCliente(cliente != null ? cliente.getId() : null);
         separacion.setClienteNombres(ajena ? null : cliente != null
                 ? nombreCliente(cliente) : limpiar(dto.getClienteNombres()));
@@ -333,7 +333,7 @@ public class SeparacionService {
         s.setIdVendedorAsociado(
                 ajena ? null : resolverVendedor(dto.getIdVendedorAsociado()));
         Cliente cliente = ajena ? null
-                : resolverCliente(dto.getIdCliente(), s.getIdVendedor(), s.getIdVendedorAsociado());
+                : resolverCliente(dto.getIdCliente(), s.getIdVendedor());
         s.setIdCliente(cliente != null ? cliente.getId() : null);
         s.setClienteNombres(ajena ? null : cliente != null
                 ? nombreCliente(cliente) : limpiar(dto.getClienteNombres()));
@@ -585,7 +585,7 @@ public class SeparacionService {
                 .orElse(0);
     }
 
-    private Cliente resolverCliente(Integer idCliente, Integer idVendedor, Integer idVendedorAsociado) {
+    private Cliente resolverCliente(Integer idCliente, Integer idVendedor) {
         if (idCliente == null) {
             return null;
         }
@@ -594,11 +594,6 @@ public class SeparacionService {
         if (TenantContext.esAsociado()
                 && !TenantContext.idUsuarioActual().equals(cliente.getIdVendedorAsociado())) {
             throw new NegocioException("Cliente no encontrado");
-        }
-        Integer idJefe = TenantContext.idVendedorRequerido();
-        if (idVendedorAsociado != null && !idVendedorAsociado.equals(idJefe)
-                && !idVendedorAsociado.equals(cliente.getIdVendedorAsociado())) {
-            throw new NegocioException("El cliente seleccionado no pertenece al vendedor asignado");
         }
         if (cliente.isArchivado()) {
             cliente.setArchivado(false);

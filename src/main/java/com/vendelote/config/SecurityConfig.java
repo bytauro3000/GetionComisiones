@@ -48,6 +48,8 @@ public class SecurityConfig {
                 .requestMatchers(
                     "/api/auth/**",
                     "/api/public/**",
+                    "/api/tipo-cambio",
+                    "/api/tipo-cambio/**",
                     "/api/proformas/pdf-publico/**",
                     "/api/separaciones/pdf-publico/**",
                     "/ws/**",

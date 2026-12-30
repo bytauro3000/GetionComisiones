@@ -95,6 +95,10 @@ public class SecurityConfig {
                     "/api/comisiones/**",
                     "/api/liquidaciones/**"
                 ).hasAnyAuthority("ROLE_VENDEDOR", "ROLE_VENDEDOR_ASOCIADO")
+                .requestMatchers(
+                    org.springframework.http.HttpMethod.POST,
+                    "/api/proyectos/*/plano-publico"
+                ).hasAnyAuthority("ROLE_VENDEDOR", "ROLE_VENDEDOR_ASOCIADO", "ROLE_ADMINISTRADOR")
                 // ── Escrituras de operación: solo el jefe (el asociado es lectura)
                 //    El asociado sí puede crear clientes y proformas.
                 .requestMatchers(

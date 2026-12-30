@@ -47,6 +47,7 @@ public class TipoCambioService {
     private static final DateTimeFormatter SUNAT_FECHA = DateTimeFormatter.ofPattern("dd/MM/yyyy");
     private static final long TTL_MS = 6L * 60L * 60L * 1000L;
     private static final String FUENTE = "BCRP - SBS";
+    private static final String FUENTE_SUNAT = "SUNAT - TC oficial";
     private static final ZoneId LIMA = ZoneId.of("America/Lima");
     private static final DateTimeFormatter FECHA_LIMA = DateTimeFormatter.ofPattern("dd/MM/yyyy");
 
@@ -63,6 +64,7 @@ public class TipoCambioService {
     private volatile LocalDate fechaLocalCompra;
     private volatile LocalDate fechaLocalVenta;
     private volatile long actualizadoEn = 0L;
+    private volatile String fuenteActual = FUENTE;
 
     public BigDecimal obtenerCompra() {
         return obtener().compra();
@@ -110,9 +112,9 @@ public class TipoCambioService {
         // SUNAT ya aplica el cierre SBS del día hábil anterior y repite el
         // último valor en días sin publicación (fines de semana/feriados).
         try {
-            BigDecimal ventaSunat = consultarVentaSunat(fechaEval);
+            TasaSunat tasasSunat = consultarTasasSunat(fechaEval);
             return new TipoCambioVentaDTO(
-                    ventaSunat, fechaEval, fechaEval, false, "SUNAT - TC oficial");
+                    tasasSunat.venta(), fechaEval, fechaEval, false, FUENTE_SUNAT);
         } catch (Exception e) {
             log.warn("No se pudo leer el TC oficial SUNAT para {}: {}", fechaEval, e.getMessage());
         }
@@ -133,8 +135,11 @@ public class TipoCambioService {
                 tasa.valor(), tasa.fecha(), fechaEsperada, requiereConfirmacion, FUENTE);
     }
 
-    /** POST /tcS01Alias/listarTipoCambio: TC oficial SUNAT (código V = venta). */
-    private BigDecimal consultarVentaSunat(LocalDate fecha) throws Exception {
+    /**
+     * POST /tcS01Alias/listarTipoCambio: TC oficial SUNAT del día.
+     * La tabla devuelve ambos códigos: C = compra y V = venta.
+     */
+    private TasaSunat consultarTasasSunat(LocalDate fecha) throws Exception {
         // SUNAT espera el mes en base 0 (0 = enero, 11 = diciembre).
         String body = "{\"anio\":" + fecha.getYear()
                 + ",\"mes\":" + (fecha.getMonthValue() - 1)
@@ -159,29 +164,62 @@ public class TipoCambioService {
         if (!rows.isArray()) {
             throw new IllegalStateException("SUNAT no devolvió el listado de tipo de cambio");
         }
+
         String fechaSunat = fecha.format(SUNAT_FECHA);
+        BigDecimal compra = null;
+        BigDecimal venta = null;
         for (JsonNode row : rows) {
-            if (fechaSunat.equals(row.path("fecPublica").asText(""))
-                    && "V".equalsIgnoreCase(row.path("codTipo").asText(""))) {
-                String valor = row.path("valTipo").asText("").replace(',', '.').trim();
-                if (!valor.isEmpty()) {
-                    return new BigDecimal(valor).setScale(4, RoundingMode.HALF_UP);
-                }
+            if (!fechaSunat.equals(row.path("fecPublica").asText(""))) {
+                continue;
+            }
+            String codigo = row.path("codTipo").asText("");
+            String valor = row.path("valTipo").asText("").replace(',', '.').trim();
+            if (valor.isEmpty()) {
+                continue;
+            }
+            BigDecimal tasa = new BigDecimal(valor).setScale(4, RoundingMode.HALF_UP);
+            if ("C".equalsIgnoreCase(codigo)) {
+                compra = tasa;
+            } else if ("V".equalsIgnoreCase(codigo)) {
+                venta = tasa;
             }
         }
-        throw new IllegalStateException("SUNAT no devolvió el TC venta del " + fechaSunat);
+        if (compra == null || venta == null) {
+            throw new IllegalStateException("SUNAT no devolvió TC compra/venta del " + fechaSunat);
+        }
+        return new TasaSunat(compra, venta);
     }
 
     public TipoCambioDTO obtener() {
         if (vigente()) {
-            return aDTO(FUENTE);
+            return aDTO(fuenteActual);
         }
         synchronized (lock) {
             if (vigente()) {
-                return aDTO(FUENTE);
+                return aDTO(fuenteActual);
             }
+
+            LocalDate hoy = LocalDate.now(LIMA);
+
+            // Fuente principal: tabla oficial SUNAT (compra y venta).
+            // En Hetzner BCRPData bloquea las consultas desde datacenter.
             try {
-                LocalDate hoy = LocalDate.now(LIMA);
+                TasaSunat sunat = consultarTasasSunat(hoy);
+                ultimoCompra = sunat.compra();
+                fechaCompra = hoy.format(FECHA_LIMA);
+                fechaLocalCompra = hoy;
+                ultimoVenta = sunat.venta();
+                fechaVenta = hoy.format(FECHA_LIMA);
+                fechaLocalVenta = hoy;
+                actualizadoEn = System.currentTimeMillis();
+                fuenteActual = FUENTE_SUNAT;
+                return aDTO(fuenteActual);
+            } catch (Exception e) {
+                log.warn("No se pudo obtener TC SUNAT compra/venta para {}: {}", hoy, e.getMessage());
+            }
+
+            // Respaldo: BCRPData (SBS).
+            try {
                 LocalDate desde = hoy.minusDays(14);
                 TasaFecha compra = consultarSerie(SERIE_COMPRA, desde, hoy);
                 TasaFecha venta = consultarSerie(SERIE_VENTA, desde, hoy);
@@ -192,7 +230,8 @@ public class TipoCambioService {
                 fechaVenta = venta.fechaTexto();
                 fechaLocalVenta = venta.fecha();
                 actualizadoEn = System.currentTimeMillis();
-                return aDTO(FUENTE);
+                fuenteActual = FUENTE;
+                return aDTO(fuenteActual);
             } catch (Exception e) {
                 if (ultimoCompra != null && ultimoVenta != null) {
                     return aDTO(FUENTE + " (último disponible)");
@@ -303,5 +342,8 @@ public class TipoCambioService {
     }
 
     private record TasaFecha(BigDecimal valor, LocalDate fecha, String fechaTexto) {
+    }
+
+    private record TasaSunat(BigDecimal compra, BigDecimal venta) {
     }
 }

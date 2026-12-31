@@ -64,7 +64,7 @@ public class ProformaController {
     @GetMapping("/{id}/pdf")
     public ResponseEntity<byte[]> pdf(@PathVariable Integer id) {
         Proforma proforma = proformaService.buscar(id);
-        byte[] pdf = proformaPdfService.generar(proforma);
+        byte[] pdf = proformaPdfService.generarCacheado(proforma);
         String nombre = "Proforma-" + (proforma.getNumero() != null ? proforma.getNumero() : id) + ".pdf";
         return ResponseEntity.ok()
                 .header(HttpHeaders.CONTENT_DISPOSITION, "inline; filename=\"" + nombre + "\"")
@@ -78,9 +78,16 @@ public class ProformaController {
      */
     @GetMapping("/pdf-publico/{token}")
     public ResponseEntity<byte[]> pdfPublico(@PathVariable String token) {
-        Proforma proforma = proformaService.buscarPorTokenPublico(token);
-        byte[] pdf = proformaPdfService.generar(proforma);
-        String nombre = "Proforma-" + (proforma.getNumero() != null ? proforma.getNumero() : "doc") + ".pdf";
+        byte[] pdf = proformaPdfService.obtenerPdfCacheado(token);
+        String nombre = proformaPdfService.nombrePdfCacheado(token);
+        if (pdf == null) {
+            Proforma proforma = proformaService.buscarPorTokenPublico(token);
+            pdf = proformaPdfService.generarCacheado(proforma);
+            nombre = proformaPdfService.nombrePdfCacheado(token);
+            if (nombre == null) {
+                nombre = "Proforma-" + (proforma.getNumero() != null ? proforma.getNumero() : "doc") + ".pdf";
+            }
+        }
         return ResponseEntity.ok()
                 .header(HttpHeaders.CONTENT_DISPOSITION, "inline; filename=\"" + nombre + "\"")
                 .contentType(MediaType.APPLICATION_PDF)

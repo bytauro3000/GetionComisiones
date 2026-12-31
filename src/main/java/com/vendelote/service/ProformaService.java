@@ -59,6 +59,7 @@ public class ProformaService {
     private final EmpresaService empresaService;
     private final AsociadoService asociadoService;
     private final TipoCambioService tipoCambioService;
+    private final ProformaPdfService proformaPdfService;
 
     @Transactional(readOnly = true)
     public List<Proforma> listar() {
@@ -121,6 +122,7 @@ public class ProformaService {
         proforma.setNumero(siguienteNumero(idV, LocalDate.now().getYear()));
         Proforma guardada = proformaRepository.save(proforma);
         guardarPlano(guardada.getId(), dto.getPlanoImagen());
+        proformaPdfService.precalentar(guardada);
         return guardada;
     }
 
@@ -150,6 +152,8 @@ public class ProformaService {
         aplicarDetalles(proforma, dto, idV); // orphanRemoval: reemplaza los detalles
         Proforma guardada = proformaRepository.save(proforma);
         guardarPlano(guardada.getId(), dto.getPlanoImagen());
+        proformaPdfService.invalidarCache(guardada);
+        proformaPdfService.precalentar(guardada);
         return guardada;
     }
 
@@ -190,6 +194,7 @@ public class ProformaService {
         Proforma proforma = buscar(id);
         proformaPlanoRepository.findById(id).ifPresent(proformaPlanoRepository::delete);
         proformaRepository.delete(proforma);
+        proformaPdfService.invalidarCache(proforma);
     }
 
     /** EMITIDA → ACEPTADA/ANULADA; ACEPTADA → ANULADA. ANULADA es terminal. */
@@ -209,7 +214,9 @@ public class ProformaService {
             throw new NegocioException("Una proforma anulada no se puede cambiar");
         }
         proforma.setEstado(destino);
-        return proformaRepository.save(proforma);
+        Proforma guardada = proformaRepository.save(proforma);
+        proformaPdfService.invalidarCache(guardada);
+        return guardada;
     }
 
     // ── Seguimiento comercial ─────────────────────────────────────────────────

@@ -1,6 +1,10 @@
 package com.vendelote.service;
 
 import java.awt.Color;
+import java.awt.Graphics2D;
+import java.awt.RenderingHints;
+import java.awt.image.BufferedImage;
+import java.io.ByteArrayInputStream;
 import java.io.ByteArrayOutputStream;
 import java.io.InputStream;
 import java.math.BigDecimal;
@@ -15,8 +19,15 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
+
+import javax.imageio.IIOImage;
+import javax.imageio.ImageIO;
+import javax.imageio.ImageWriteParam;
+import javax.imageio.ImageWriter;
+import javax.imageio.stream.ImageOutputStream;
 
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
@@ -68,6 +79,11 @@ public class ProformaPdfService {
     private static final Color TEXT = new Color(30, 41, 59);
     private static final Color MUTED = new Color(100, 116, 139);
     private static final float CARD_GAP = 64f;
+    private static final int PLANO_MAX_W = 1600;
+    private static final int PLANO_MAX_H = 1600;
+    private static final float PLANO_JPEG_QUALITY = 0.82f;
+    private static final long CACHE_TTL_MS = 30 * 60 * 1000L;
+    private static final Map<String, PdfCache> PDF_CACHE = new ConcurrentHashMap<>();
     private static final DecimalFormat MONEY;
 
     static {
@@ -271,6 +287,72 @@ public class ProformaPdfService {
         }
     }
 
+    public byte[] generarCacheado(Proforma p) {
+        String token = p != null ? p.getPublicToken() : null;
+        if (token == null || token.isBlank()) {
+            return generar(p);
+        }
+        long ahora = System.currentTimeMillis();
+        PdfCache cache = PDF_CACHE.get(token);
+        if (cache != null && cache.expira() > ahora) {
+            return cache.bytes();
+        }
+        byte[] pdf = generar(p);
+        if (PDF_CACHE.size() > 150) {
+            PDF_CACHE.clear();
+        }
+        PDF_CACHE.put(token, new PdfCache(pdf, ahora + CACHE_TTL_MS, nombrePdf(p)));
+        return pdf;
+    }
+
+    public byte[] obtenerPdfCacheado(String token) {
+        if (token == null || token.isBlank()) {
+            return null;
+        }
+        PdfCache cache = PDF_CACHE.get(token.trim());
+        if (cache == null || cache.expira() <= System.currentTimeMillis()) {
+            return null;
+        }
+        return cache.bytes();
+    }
+
+    public String nombrePdfCacheado(String token) {
+        if (token == null || token.isBlank()) {
+            return null;
+        }
+        PdfCache cache = PDF_CACHE.get(token.trim());
+        if (cache == null || cache.expira() <= System.currentTimeMillis()) {
+            return null;
+        }
+        return cache.nombre();
+    }
+
+    private String nombrePdf(Proforma p) {
+        String numero = p.getNumero() != null
+                ? p.getNumero()
+                : (p.getId() != null ? String.valueOf(p.getId()) : "doc");
+        return "Proforma-" + numero + ".pdf";
+    }
+
+    public void invalidarCache(Proforma p) {
+        if (p != null && p.getPublicToken() != null) {
+            PDF_CACHE.remove(p.getPublicToken());
+        }
+    }
+
+    public void precalentar(Proforma p) {
+        if (p == null || p.getId() == null) {
+            return;
+        }
+        try {
+            generarCacheado(p);
+        } catch (Exception ignored) {
+        }
+    }
+
+    private record PdfCache(byte[] bytes, long expira, String nombre) {
+    }
+
     private void dibujarTarjetasInfo(PdfWriter writer, Document doc,
                                      float y, float height, boolean conCliente) {
         if (height <= 0) {
@@ -385,7 +467,8 @@ public class ProformaPdfService {
             return;
         }
         try {
-            Image image = Image.getInstance(data);
+            byte[] optimizado = optimizarPlano(data);
+            Image image = Image.getInstance(optimizado != null && optimizado.length > 0 ? optimizado : data);
             paginaSinFondo[0] = writer.getPageNumber() + 1;
             doc.newPage();
             float pageWidth = doc.getPageSize().getWidth();
@@ -398,6 +481,64 @@ public class ProformaPdfService {
             writer.getDirectContent().addImage(image);
         } catch (Exception ignored) {
         }
+    }
+
+    private byte[] optimizarPlano(byte[] data) {
+        if (data == null || data.length == 0) {
+            return data;
+        }
+        try {
+            BufferedImage src = ImageIO.read(new ByteArrayInputStream(data));
+            if (src == null) {
+                return data;
+            }
+            int ancho = src.getWidth();
+            int alto = src.getHeight();
+            double escala = Math.min(1.0,
+                    Math.min((double) PLANO_MAX_W / ancho, (double) PLANO_MAX_H / alto));
+            if (escala >= 0.9999 && esJpeg(data)) {
+                return data;
+            }
+            int nuevoAncho = Math.max(1, (int) Math.round(ancho * escala));
+            int nuevoAlto = Math.max(1, (int) Math.round(alto * escala));
+            BufferedImage dst = new BufferedImage(nuevoAncho, nuevoAlto, BufferedImage.TYPE_INT_RGB);
+            Graphics2D g = dst.createGraphics();
+            try {
+                g.setColor(Color.WHITE);
+                g.fillRect(0, 0, nuevoAncho, nuevoAlto);
+                g.setRenderingHint(RenderingHints.KEY_INTERPOLATION,
+                        RenderingHints.VALUE_INTERPOLATION_BICUBIC);
+                g.setRenderingHint(RenderingHints.KEY_RENDERING,
+                        RenderingHints.VALUE_RENDER_QUALITY);
+                g.drawImage(src, 0, 0, nuevoAncho, nuevoAlto, null);
+            } finally {
+                g.dispose();
+            }
+            ByteArrayOutputStream salida = new ByteArrayOutputStream();
+            ImageWriter writer = ImageIO.getImageWritersByFormatName("jpeg").next();
+            try {
+                ImageWriteParam param = writer.getDefaultWriteParam();
+                param.setCompressionMode(ImageWriteParam.MODE_EXPLICIT);
+                param.setCompressionQuality(PLANO_JPEG_QUALITY);
+                try (ImageOutputStream ios = ImageIO.createImageOutputStream(salida)) {
+                    writer.setOutput(ios);
+                    writer.write(null, new IIOImage(dst, null, null), param);
+                }
+            } finally {
+                writer.dispose();
+            }
+            byte[] resultado = salida.toByteArray();
+            return resultado.length > 0 ? resultado : data;
+        } catch (Throwable e) {
+            return data;
+        }
+    }
+
+    private boolean esJpeg(byte[] data) {
+        return data != null && data.length > 3
+                && (data[0] & 0xFF) == 0xFF
+                && (data[1] & 0xFF) == 0xD8
+                && (data[2] & 0xFF) == 0xFF;
     }
 
     private byte[] decodificarImagen(String dataUrl) {

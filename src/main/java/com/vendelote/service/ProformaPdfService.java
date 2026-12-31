@@ -79,9 +79,9 @@ public class ProformaPdfService {
     private static final Color TEXT = new Color(30, 41, 59);
     private static final Color MUTED = new Color(100, 116, 139);
     private static final float CARD_GAP = 64f;
-    private static final int PLANO_MAX_W = 1600;
-    private static final int PLANO_MAX_H = 1600;
-    private static final float PLANO_JPEG_QUALITY = 0.82f;
+    private static final int PLANO_MAX_W = 3000;
+    private static final int PLANO_MAX_H = 3000;
+    private static final float PLANO_JPEG_QUALITY = 0.85f;
     private static final long CACHE_TTL_MS = 30 * 60 * 1000L;
     private static final Map<String, PdfCache> PDF_CACHE = new ConcurrentHashMap<>();
     private static final DecimalFormat MONEY;

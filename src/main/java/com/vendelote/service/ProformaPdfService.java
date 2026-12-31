@@ -15,6 +15,7 @@ import java.util.Base64;
 import java.text.DecimalFormat;
 import java.text.DecimalFormatSymbols;
 import java.time.format.DateTimeFormatter;
+import java.util.Iterator;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
@@ -25,8 +26,10 @@ import java.util.regex.Pattern;
 
 import javax.imageio.IIOImage;
 import javax.imageio.ImageIO;
+import javax.imageio.ImageReader;
 import javax.imageio.ImageWriteParam;
 import javax.imageio.ImageWriter;
+import javax.imageio.stream.ImageInputStream;
 import javax.imageio.stream.ImageOutputStream;
 
 import org.springframework.beans.factory.annotation.Value;
@@ -488,15 +491,29 @@ public class ProformaPdfService {
             return data;
         }
         try {
-            BufferedImage src = ImageIO.read(new ByteArrayInputStream(data));
-            if (src == null) {
-                return data;
+            int ancho;
+            int alto;
+            try (ImageInputStream iis = ImageIO.createImageInputStream(new ByteArrayInputStream(data))) {
+                Iterator<ImageReader> readers = ImageIO.getImageReaders(iis);
+                if (!readers.hasNext()) {
+                    return data;
+                }
+                ImageReader reader = readers.next();
+                try {
+                    reader.setInput(iis, true, true);
+                    ancho = reader.getWidth(0);
+                    alto = reader.getHeight(0);
+                } finally {
+                    reader.dispose();
+                }
             }
-            int ancho = src.getWidth();
-            int alto = src.getHeight();
             double escala = Math.min(1.0,
                     Math.min((double) PLANO_MAX_W / ancho, (double) PLANO_MAX_H / alto));
-            if (escala >= 0.9999 && esJpeg(data)) {
+            if (escala >= 0.9999) {
+                return data;
+            }
+            BufferedImage src = ImageIO.read(new ByteArrayInputStream(data));
+            if (src == null) {
                 return data;
             }
             int nuevoAncho = Math.max(1, (int) Math.round(ancho * escala));
@@ -532,13 +549,6 @@ public class ProformaPdfService {
         } catch (Throwable e) {
             return data;
         }
-    }
-
-    private boolean esJpeg(byte[] data) {
-        return data != null && data.length > 3
-                && (data[0] & 0xFF) == 0xFF
-                && (data[1] & 0xFF) == 0xD8
-                && (data[2] & 0xFF) == 0xFF;
     }
 
     private byte[] decodificarImagen(String dataUrl) {

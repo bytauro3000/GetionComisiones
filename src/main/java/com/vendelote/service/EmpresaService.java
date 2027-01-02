@@ -30,12 +30,14 @@ public class EmpresaService {
     private final VentaRepository ventaRepository;
     private final LoteRepository loteRepository;
     private final ObjectMapper objectMapper;
+    private final DocumentoAdjuntoService documentoAdjuntoService;
+    private final EmpresaQrService empresaQrService;
 
     @Transactional(readOnly = true)
     public List<Empresa> listar() {
         List<Empresa> lista =
                 empresaRepository.findByIdVendedorOrderByRazonSocialAsc(TenantContext.idVendedorRequerido());
-        lista.forEach(this::parsearCuentas);
+        lista.forEach(this::completar);
         return lista;
     }
 
@@ -59,7 +61,7 @@ public class EmpresaService {
             vinculo.setIdEmpresa(guardada.getId());
             vinculoRepository.save(vinculo);
         }
-        parsearCuentas(guardada);
+        completar(guardada);
         return guardada;
     }
 
@@ -72,7 +74,7 @@ public class EmpresaService {
         }
         aplicar(empresa, dto);
         Empresa guardada = empresaRepository.save(empresa);
-        parsearCuentas(guardada);
+        completar(guardada);
         return guardada;
     }
 
@@ -87,6 +89,8 @@ public class EmpresaService {
         if (loteRepository.existsByIdVendedorAndIdEmpresa(idV, empresa.getId())) {
             throw new NegocioException("No se puede eliminar: la empresa tiene lotes registrados");
         }
+        documentoAdjuntoService.eliminarTodos(DocumentoAdjuntoService.ENTIDAD_EMPRESA, empresa.getId());
+        empresaQrService.eliminarTodos(empresa.getId());
         vinculoRepository.deleteByIdVendedorAndIdEmpresa(idV, empresa.getId());
         empresaRepository.delete(empresa);
     }
@@ -94,8 +98,18 @@ public class EmpresaService {
     /** Busca por id DENTRO del tenant; si no existe (o es de otro tenant) → 404-like. */
     @Transactional(readOnly = true)
     public Empresa buscar(Integer id) {
-        return empresaRepository.findByIdAndIdVendedor(id, TenantContext.idVendedorRequerido())
+        Empresa empresa = empresaRepository.findByIdAndIdVendedor(id, TenantContext.idVendedorRequerido())
                 .orElseThrow(() -> new NegocioException("Empresa no encontrada"));
+        completar(empresa);
+        return empresa;
+    }
+
+    /** Completa las propiedades transitorias que expone la API. */
+    private void completar(Empresa empresa) {
+        parsearCuentas(empresa);
+        empresa.setDocumentos(documentoAdjuntoService.listar(
+                DocumentoAdjuntoService.ENTIDAD_EMPRESA, empresa.getId()));
+        empresa.setQrPagos(empresaQrService.listar(empresa.getId()));
     }
 
     private void aplicar(Empresa empresa, EmpresaDTO dto) {

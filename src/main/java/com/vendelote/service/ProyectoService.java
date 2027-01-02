@@ -43,19 +43,31 @@ public class ProyectoService {
     private final LoteRepository loteRepository;
     private final EmpresaService empresaService;
     private final CloudinaryService cloudinaryService;
+    private final DocumentoAdjuntoService documentoAdjuntoService;
 
     @Value("${app.uploads.dir:uploads/planos}")
     private String uploadsDir;
 
     @Transactional(readOnly = true)
     public List<Proyecto> listar() {
-        return proyectoRepository.findByIdVendedorOrderByFechaRegistroDesc(TenantContext.idVendedorRequerido());
+        List<Proyecto> lista =
+                proyectoRepository.findByIdVendedorOrderByFechaRegistroDesc(TenantContext.idVendedorRequerido());
+        lista.forEach(this::completar);
+        return lista;
     }
 
     @Transactional(readOnly = true)
     public Proyecto buscar(Integer id) {
-        return proyectoRepository.findByIdAndIdVendedor(id, TenantContext.idVendedorRequerido())
+        Proyecto proyecto = proyectoRepository.findByIdAndIdVendedor(id, TenantContext.idVendedorRequerido())
                 .orElseThrow(() -> new NegocioException("Proyecto no encontrado"));
+        completar(proyecto);
+        return proyecto;
+    }
+
+    /** Agrega los documentos PDF transitorios que expone la API. */
+    private void completar(Proyecto proyecto) {
+        proyecto.setDocumentos(documentoAdjuntoService.listar(
+                DocumentoAdjuntoService.ENTIDAD_PROYECTO, proyecto.getId()));
     }
 
     /** Para lote: valida que el proyecto exista en el tenant y pertenezca a la empresa dada. */
@@ -84,7 +96,9 @@ public class ProyectoService {
         proyecto.setEstado(estadoDesde(dto.getEstado(), EstadoProyecto.ACTIVO));
         aplicarUbicacion(proyecto, dto);
         proyecto.setIdEmpresa(empresa.getId());
-        return proyectoRepository.save(proyecto);
+        Proyecto guardado = proyectoRepository.save(proyecto);
+        completar(guardado);
+        return guardado;
     }
 
     @Transactional
@@ -111,6 +125,7 @@ public class ProyectoService {
         if (cambioNombre) {
             loteRepository.actualizarNombreProyecto(guardado.getId(), guardado.getNombre());
         }
+        completar(guardado);
         return guardado;
     }
 
@@ -121,6 +136,7 @@ public class ProyectoService {
             throw new NegocioException("No se puede eliminar: el proyecto tiene lotes asociados");
         }
         eliminarRecursoAnterior(proyecto.getPlanoRuta());
+        documentoAdjuntoService.eliminarTodos(DocumentoAdjuntoService.ENTIDAD_PROYECTO, proyecto.getId());
         proyectoRepository.delete(proyecto);
     }
 

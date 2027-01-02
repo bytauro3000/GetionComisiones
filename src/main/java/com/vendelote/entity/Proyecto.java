@@ -5,7 +5,10 @@ import java.time.LocalDateTime;
 
 import org.hibernate.annotations.CreationTimestamp;
 
+import java.util.List;
+
 import com.fasterxml.jackson.annotation.JsonIgnore;
+import com.vendelote.dto.DocumentoAdjuntoDTO;
 import com.vendelote.enums.EstadoProyecto;
 
 import jakarta.persistence.Column;
@@ -88,6 +91,10 @@ public class Proyecto implements TenantEntity {
     @CreationTimestamp
     @Column(name = "fecha_registro", nullable = false, updatable = false)
     private LocalDateTime fechaRegistro;
+
+    /** Documentos PDF del proyecto (copia literal, modelo de contrato, plano de vías). */
+    @Transient
+    private List<DocumentoAdjuntoDTO> documentos;
 
     /** true si hay plano subido (propiedad calculada para el frontend). */
     @Transient

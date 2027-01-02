@@ -18,10 +18,13 @@ import org.springframework.web.bind.annotation.RequestPart;
 import org.springframework.web.bind.annotation.RestController;
 import org.springframework.web.multipart.MultipartFile;
 
+import com.vendelote.dto.DocumentoAdjuntoDTO;
 import com.vendelote.dto.ProyectoDTO;
 import com.vendelote.entity.Proyecto;
 import com.vendelote.enums.AccionAuditoria;
+import com.vendelote.exception.NegocioException;
 import com.vendelote.service.AuditoriaService;
+import com.vendelote.service.DocumentoAdjuntoService;
 import com.vendelote.service.ProyectoService;
 
 import jakarta.validation.Valid;
@@ -34,6 +37,7 @@ import lombok.RequiredArgsConstructor;
 public class ProyectoController {
 
     private final ProyectoService proyectoService;
+    private final DocumentoAdjuntoService documentoAdjuntoService;
     private final AuditoriaService auditoriaService;
 
     @GetMapping
@@ -117,6 +121,42 @@ public class ProyectoController {
         auditoriaService.registrar(AccionAuditoria.ACTUALIZAR, "Proyecto", id,
                 "Plano eliminado");
         return ResponseEntity.noContent().build();
+    }
+
+    // ── Documentos PDF del proyecto (copia literal, contrato, plano de vías) ──
+
+    @PostMapping(value = "/{id}/documentos/{tipo}", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
+    public ResponseEntity<Proyecto> subirDocumento(@PathVariable Integer id,
+                                                   @PathVariable String tipo,
+                                                   @RequestPart("archivo") MultipartFile archivo) {
+        proyectoService.buscar(id);
+        DocumentoAdjuntoDTO doc = documentoAdjuntoService.subir(
+                DocumentoAdjuntoService.ENTIDAD_PROYECTO, id, tipo, archivo);
+        auditoriaService.registrar(AccionAuditoria.ACTUALIZAR, "Proyecto", id,
+                "Documento subido: " + doc.getEtiqueta() + " (" + doc.getNombreArchivo() + ")");
+        return ResponseEntity.ok(proyectoService.buscar(id));
+    }
+
+    @GetMapping("/{id}/documentos/{tipo}/archivo")
+    public ResponseEntity<byte[]> verDocumento(@PathVariable Integer id, @PathVariable String tipo) {
+        proyectoService.buscar(id);
+        DocumentoAdjuntoService.ArchivoRecurso recurso = documentoAdjuntoService
+                .recurso(DocumentoAdjuntoService.ENTIDAD_PROYECTO, id, tipo)
+                .orElseThrow(() -> new NegocioException("Documento no encontrado"));
+        return ResponseEntity.ok()
+                .header(HttpHeaders.CONTENT_DISPOSITION,
+                        "inline; filename=\"" + recurso.nombreArchivo() + "\"")
+                .contentType(MediaType.APPLICATION_PDF)
+                .body(recurso.bytes());
+    }
+
+    @DeleteMapping("/{id}/documentos/{tipo}")
+    public ResponseEntity<Proyecto> eliminarDocumento(@PathVariable Integer id, @PathVariable String tipo) {
+        proyectoService.buscar(id);
+        documentoAdjuntoService.eliminar(DocumentoAdjuntoService.ENTIDAD_PROYECTO, id, tipo);
+        auditoriaService.registrar(AccionAuditoria.ACTUALIZAR, "Proyecto", id,
+                "Documento eliminado: " + tipo);
+        return ResponseEntity.ok(proyectoService.buscar(id));
     }
 
     /**

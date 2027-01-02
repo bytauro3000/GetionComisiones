@@ -7,6 +7,8 @@ import org.hibernate.annotations.CreationTimestamp;
 
 import com.fasterxml.jackson.annotation.JsonIgnore;
 import com.vendelote.dto.CuentaBancariaDTO;
+import com.vendelote.dto.DocumentoAdjuntoDTO;
+import com.vendelote.dto.EmpresaQrDTO;
 
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
@@ -83,6 +85,14 @@ public class Empresa implements TenantEntity {
     /** Cuentas bancarias pobladas al leer (no se persiste: JSON en la columna). */
     @Transient
     private List<CuentaBancariaDTO> cuentas;
+
+    /** Documentos PDF de la empresa (vigencia de poderes, ficha RUC). */
+    @Transient
+    private List<DocumentoAdjuntoDTO> documentos;
+
+    /** Códigos QR de pago de la empresa (Plin / Yape). */
+    @Transient
+    private List<EmpresaQrDTO> qrPagos;
 
     @CreationTimestamp
     @Column(name = "fecha_registro", nullable = false, updatable = false)
